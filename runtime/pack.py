@@ -3,8 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import lang as L
-from . import routing
+from . import lang as L, routing
 from .barescroll import DIRECTIONS, BareScroll, verb_phrases
 from .orders import read_orders
 from .ownplaces import read_own_places
@@ -193,6 +192,7 @@ class _Pack:
         self.want_words = _phrases(f.get("want_words"))
         self.open_states = {L.fold(str(w)) for w in f.get("open_state_words") or []}
         self.video_prefixes = _phrases(f.get("video_prefixes"))
+        self.video_query_words = {L.fold(str(word)) for word in f.get("video_query_words") or []}
         self.media_words = {L.fold(str(w)) for w in f.get("media_words") or []}
         self.game_words = {L.fold(str(word)) for word in f.get("game_words") or []}
         self.media_suffixes = _phrases(f.get("media_suffixes"))

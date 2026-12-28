@@ -24,6 +24,7 @@ class PlaybackPack(Protocol):
     about_words: Sequence[tuple[str, ...]]
     contractions: dict[str, tuple[str, ...]]
     video_prefixes: list[tuple[str, ...]]
+    video_query_words: set[str]
     search_prefixes: list[tuple[str, ...]]
     search_articles: set[str]
     indefinite_articles: set[str]
@@ -174,9 +175,11 @@ def query(pack: PlaybackPack, words: list[str], keep_articles: bool = False, *, 
             words = words[:-suffix]
             continue
         break
-    words, video_prefix = remove_prefix(pack, words, pack.video_prefixes)
-    is_video = video_prefix is not None
-    if not is_video:
+
+    subject, video_prefix = remove_prefix(pack, words, pack.video_prefixes)
+    if video_prefix and (not subject or pack.video_query_words.isdisjoint(video_prefix)):
+        words = subject
+    else:
         dropped = pack.indefinite_articles if keep_articles else pack.search_articles
         while len(words) > 1 and words[0].islower() and L.fold(words[0]).strip(".,;!?") in dropped:
             words = words[1:]
@@ -187,7 +190,8 @@ def query(pack: PlaybackPack, words: list[str], keep_articles: bool = False, *, 
 
     if not literal:
         words = identifiers.normalize(words, pack.code, pack.indefinite_articles)
-    return " ".join(words).strip(" .,;!?¿¡"), is_video
+
+    return " ".join(words).strip(" .,;!?¿¡"), video_prefix is not None
 
 
 def play_query(pack: PlaybackPack, words: list[str]) -> str:

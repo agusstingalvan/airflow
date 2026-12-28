@@ -479,6 +479,8 @@ fast:
                    "videos de", "videos sobre", "videos acerca de", "video de", "video sobre",
                    "un video con la", "un video en", "video que responda", "video que compare",
                    "video con la", "el tutorial sobre", "tutorial sobre"]
+  # These words in a video prefix make the format part of the search query.
+  video_query_words: [tutorial]
   # Nouns that name a video request; with a play site or video frame they turn a polite
   # "ver" or "poner" into playback, never a risky action.
   media_words: [video, videos, trailer, trailers, tráiler, documental, documentales, tutorial,

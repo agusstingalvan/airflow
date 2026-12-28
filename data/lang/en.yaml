@@ -425,6 +425,8 @@ fast:
                    "video on youtube about",
                    "a video with the", "video with the", "video answering", "video comparing",
                    "video that compares", "video featuring", "video for", "tutorial for"]
+  # These words in a video prefix make the format part of the search query.
+  video_query_words: [tutorial]
   # Nouns that name a video request; with a play site or video frame they turn a polite
   # "see" or "put" into playback, never a destructive action.
   media_words: [video, videos, trailer, trailers, documentary, documentaries, tutorial, tutorials]

@@ -1,6 +1,8 @@
 from urllib.parse import quote_plus
 
-from runtime.fast import BRAIN, READY, Router
+import pytest
+
+from runtime.fast import BRAIN, READY, WAIT, Router
 
 
 def router() -> Router:
@@ -17,6 +19,39 @@ def search_line(base: str, query: str) -> str:
 
 def youtube(query: str) -> str:
     return search_line("https://www.youtube.com/results?search_query=", query)
+
+
+@pytest.mark.parametrize("language, command, expected", [
+    ("es", "buscá en Google un tutorial de crochet",
+     search_line("https://www.google.com/search?q=", "tutorial de crochet")),
+    ("en", "search YouTube for a tutorial on crochet", youtube("tutorial on crochet")),
+    ("en", "search YouTube for a crochet tutorial", youtube("crochet tutorial")),
+    ("es", "quiero un tutorial sobre luces y sombras", youtube("tutorial sobre luces y sombras")),
+    ("en", "search for a tutorial about knots", youtube("tutorial about knots")),
+    ("en", "search for a video about knots", youtube("knots")),
+])
+def test_search_keeps_tutorial_but_drops_generic_video_openings(language: str, command: str, expected: str) -> None:
+    step, = router().parse(command, language, final=True)
+
+    assert (step.status, step.intent, step.line, step.follow) == (READY, "search", expected, 0)
+
+
+def test_an_explicit_tutorial_play_request_still_plays_the_first_result() -> None:
+    step, = router().parse("poné un tutorial para principiantes", "es", final=True)
+
+    assert (step.status, step.intent, step.follow) == (READY, "play", 1)
+    assert step.line == youtube("tutorial para principiantes")
+
+
+def test_an_incomplete_tutorial_request_never_starts_a_search() -> None:
+    rules = router()
+
+    for language, command in (("es", "buscar un tutorial para"), ("en", "search for a tutorial on")):
+        partial, = rules.parse(command, language, final=False)
+        complete, = rules.parse(command, language, final=True)
+
+        assert (partial.status, partial.line) == (WAIT, None)
+        assert (complete.status, complete.line) == (BRAIN, None)
 
 
 def test_site_search_accepts_polite_requests_and_subject_wrappers() -> None:
