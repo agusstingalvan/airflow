@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import os
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
+from pathlib import Path
+from subprocess import CalledProcessError
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from benchmark.realtimebench.freeze import task_lock
+from benchmark.realtimebench.record import KEYS, Recorder
 from runtime import axtree, negation, surface, target
 from runtime.__main__ import CommandLine
 from runtime.actions import VERBS, Action
@@ -27,7 +32,7 @@ if TYPE_CHECKING:
 
 PAGE_ACTIONS = frozenset({"press", "type", "scroll", "drag", "wait", "look", "long", "answer", "done",
                           "steer", "place", "aim", "hit", "select_text"})
-PAGE_KEYS = frozenset({"up", "down", "left", "right", "space", "return", "enter", "tab", "escape", "backspace"})
+PAGE_KEYS = KEYS
 ORIGINS = frozenset({"realtimeagents.org", "www.realtimeagents.org"})
 HALT = "Airflow desktop task stopped"
 TAB_CHECK_SECONDS = 0.15
@@ -128,7 +133,8 @@ def trace_action(message: str) -> None:
         print(f"{time.time():.3f} {parts[0]} {parts[1]}", flush=True)
 
 
-def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab: DesktopTab) -> Report:
+def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab: DesktopTab,
+             recorder: Recorder | None = None) -> Report:
     """Use Airflow's task session with unchanged instructions and the usual time and cost limits."""
     lost, next_check = False, 0.0
 
@@ -142,7 +148,7 @@ def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab:
 
     def within(snapshot: Snapshot, action: Action | None) -> bool:
         nonlocal lost
-        if DesktopTab.from_snapshot(snapshot) != tab or cancelled(force=True):
+        if (recorder and recorder.changed) or DesktopTab.from_snapshot(snapshot) != tab or cancelled(force=True):
             lost = True
             return False
         return action is None or tab.allows(snapshot, action, session.reader)
@@ -151,8 +157,22 @@ def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab:
         return action.verb in PAGE_ACTIONS or (action.verb == "key" and action.text in PAGE_KEYS)
 
     turns = AutomaticTurns(int(config().get("task_rounds", DEFAULT_TASK_ROUNDS)))
-    with untrusted(), session.ex.stop.cancel_when(cancelled), session.restricted_to(within):
+    with untrusted(), session.ex.stop.cancel_when(cancelled), session.restricted_to(within, recorder):
         return session.handle(prompt, "en", max_rounds=turns, forbid=VERBS, permit=permit)
+
+
+def recorded(session: Session, prompt: str, tab: DesktopTab, folder: Path,
+             frozen: dict[str, object]) -> Report:
+    """Flush an interrupted episode before the launcher terminates the process."""
+    recorder = Recorder(folder, lambda: getattr(session.brain.last, "model", None))
+    recorder.start(frozen)
+    report = None
+    try:
+        report = delegate(session, prompt, lambda: tab.current(session.reader, session.reader.ax),
+                          tab=tab, recorder=recorder)
+        return report
+    finally:
+        recorder.close(report is None or report.stopped)
 
 
 class DesktopCommand(CommandLine):
@@ -174,7 +194,14 @@ class DesktopCommand(CommandLine):
             return 2
 
         live.cloud.log = trace_action
-        report = delegate(live.cloud, self.arguments.text, lambda: tab.current(reader, reader.ax), tab=tab)
+        if os.environ.get("AIRFLOW_EVIDENCE") == "1":
+            try:
+                report = recorded(live.cloud, self.arguments.text, tab, Path.cwd() / "evidence", task_lock())
+            except (OSError, ValueError, CalledProcessError) as error:
+                print(f"{HALT}: evidence setup failed ({error})", file=sys.stderr)
+                return 2
+        else:
+            report = delegate(live.cloud, self.arguments.text, lambda: tab.current(reader, reader.ax), tab=tab)
         if report.stopped or live.ex.stop.is_set():
             print(HALT, file=sys.stderr)
             return 130

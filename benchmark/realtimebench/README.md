@@ -1,22 +1,77 @@
-# Realtime-Bench desktop adapter
+# Realtime-Bench 1.5 desktop evidence
 
-Use the [official launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/examples/desktop_agents/launch.py) unchanged. The adapter checks its fixed suffix and applies the English negation guard to the complete variable instruction, including any game guide. A changed template or an ambiguous task stops the launcher. The full original message goes to the configured cloud planner through the automatic task session. This path bypasses spoken command routing and uses the deny policy for confirmation risks.
+Use a clean, pinned checkout with its existing Python 3.12 or 3.13 environment. Keep the three
+runs in a private folder outside the checkout. Use one dedicated macOS account with no personal
+data, one Google Chrome guest window at 100% zoom, no split view and no other tabs. Give the
+terminal Accessibility, Screen Recording and Input Monitoring. Keep Chrome and macOS unchanged.
 
-Activate the checkout's virtual environment and export the absolute checkout root as PYTHONPATH
-before starting the launcher. Point its --agent option at airflow.toml here. Use an isolated macOS
-test account, Google Chrome, the official HTTPS site and an already configured planner. Window
-content sent to the planner can include browser controls and their labels.
+## Prepare once
 
-Keep the original document in front in a single-page window. A split view stops the task.
-Airflow checks the document on reads, before each planner turn and before dispatch. Use numbered
-web controls in that document. Keys, steering, aiming, placement and directional scrolling require
-focus inside the original page. Request each key or scroll separately so Airflow can check focus
-again. These checks and the action restrictions do not isolate the browser or operating system.
+Use Airflow's saved OpenRouter account with Automatic model selection, Precision priority, default
+routing, no fallback account, Act mode and pictures on every turn. Leave existing spending limits
+in place. The policy uses GPT-6.3 Astra and can use DeepSeek V4.1 Flash 1214 Nitro for quiet
+watches. The freeze also pins the balanced recommendation. Remove shell overrides for the brain,
+model, look model and strictness. Keep the same zoom, window size and display across all runs.
 
-The launcher stores the prompt and output per task. Action output includes a Unix timestamp, status and verb. The final summary may be absent when the launcher terminates the task. The adapter does not save screenshots. Confirm the required evidence with the organizers before collecting official runs.
-
-Offline regression checks use a fake reader, a scripted planner and an inert executor.
+Save the [official launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/examples/desktop_agents/launch.py)
+unchanged as `~/realtime-bench/launch.py`. Open the [setup page](https://realtimeagents.org/test/)
+before creating a run. From the checkout, run the following commands and return to Chrome during
+the eight-second countdown.
 
 ```bash
-.venv/bin/python -m pytest -q tests/benchmarks/test_desktop.py tests/benchmarks/test_tab.py tests/wordwait/test_events.py tests/wordwait/test_duplicates.py
+.venv/bin/python -m pytest -q tests/benchmarks/test_evidence.py tests/benchmarks/test_desktop.py tests/benchmarks/test_tab.py
+.venv/bin/python -m benchmark.realtimebench.prepare "$HOME/realtime-bench"
 ```
+
+Preflight verifies the launcher, checkout, local policy, permissions and account availability.
+It captures one verified setup page, tests the asynchronous crop and write, discards that image
+and creates `freeze.json` once. It posts no input and makes no model call. It cannot verify credit,
+the remote model endpoint, or the live task verdict. The resolution is Chrome window width and
+height in points and the capture scale. Browser zoom remains a manual check.
+
+## Run only when ready
+
+Create a new run for Airflow on the site, share only the test tab, and follow the site's steps
+up to the first task. Use the following command once per pass. Paste only the private run URL,
+including its watch key, at the hidden prompt. Return to the test tab during the countdown.
+The URL can appear in local process arguments while the launcher runs. Never share that URL.
+
+```bash
+.venv/bin/python -m benchmark.realtimebench.launch "$HOME/realtime-bench"
+```
+
+The launcher starts a fresh process for each task. It can interrupt the process at task end.
+Airflow verifies the checkout and settings before each episode and checks the window resolution
+on each available picture. It verifies the fixed prompt suffix and checks the whole variable
+instruction including game rules. It passes the full original instruction to the English cloud
+planner. The planner can receive browser controls and their labels. The session checks the
+original tab before planning and acting. Keys and directional motion require page focus.
+Confirmation risks are denied. These checks do not isolate the operating system. Model calls
+can incur charges. Leave the mouse and keyboard alone. Ctrl+C in the terminal stops the launcher.
+
+Keep all three consecutive full passes and all failures. Record the run IDs without watch keys
+and save the site's official verdicts. Report invalid episodes to the organizers.
+
+## Export one complete pass
+
+Use the exact pass directory printed by the launcher under `~/realtime-bench/runs`. Choose a
+different output file for each pass. An existing archive will never be replaced.
+
+```bash
+.venv/bin/python -m benchmark.realtimebench.export "$HOME/realtime-bench/runs/PASS_DIRECTORY" "$HOME/realtime-bench/pass-1.zip"
+```
+
+Each archive contains a freeze, a manifest with SHA-256 checksums and one directory per task
+or retry. The trajectory is JSON Lines. Turn records link to verified planner screenshots cropped
+to the visible page or game surface. The images retain the planner's rulers. Action records hold
+the turn, step, Unix completion time in seconds, duration in milliseconds, verb, status, model
+when available, control IDs, safe key names and coordinates. Bounds use page-relative points.
+For a point in the pictured element subtract the crop's left and top offsets to locate the pixel.
+Actions in the same turn share an image. The trace covers executor commands, not every native
+key event inside a motion or internal waits. The site records its own video, events and verdicts.
+
+The writer never waits for disk during a turn. A full queue is counted, and export rejects lost
+events, unreadable frames, mixed freezes and missing tasks. Missing observations, interruptions
+and empty activity require review. Keep the originals even if export fails. Raw prompts, output
+logs, typed strings and settings files stay out of the archive. **Inspect the screenshots before
+sharing** because the page itself can show sensitive text. Nothing is uploaded by the exporter.

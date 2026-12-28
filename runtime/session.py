@@ -311,7 +311,8 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                         short_prompt = looking.sight_prompt()
                         if conversation is not None:
                             conversation.reset()
-                    self._tell_picture(snap, picture)
+                    if self.on_picture is not None:
+                        self.on_picture((snap.app or {}).get("name") or "", looking.is_of_a_surface(snap, picture))
                     rep.pictures += 1
                 early_done = early_for(self, Completion(progress, EvidenceRequest(rep, snap, picture)),
                                        wants_early and not budget.long)
@@ -328,6 +329,9 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                         visual.begin(pictures.screen, snap, picture.observation)
                         planner_picture = motion.first_look(planner_picture, routing.activity_like(transcript, lang))
                 if self._outside(rep, snap):
+                    break
+                if self.observer is not None and not self.observer.observe(snap, picture):
+                    rep.stopped = True
                     break
                 debug.plan(rounds, planning=not drafted and traversal is None)
                 plan, pending_plan = plandispatch.open_plan(plandispatch.PlanCall(
@@ -502,6 +506,8 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     res = mishaps.ran(held_result or self.ex.run(action, snap, lang, **motion.terms(at_once)))
                     touched = snap.get(action.target) if action.target is not None and snap is not None else None
                     callrecord.record_action(rep, callrecord.Ran(action, res, touched, drafted, time.perf_counter() - t0))
+                    if self.observer is not None:
+                        self.observer.dispatched(action, res, snap)
                     self._keep_step(action, snap, res)
                     if pictures is not None:
                         if surface.is_web_document(snap):     # a page draws without its browser reporting a change
@@ -618,8 +624,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
         debug.end(diagnostics.outcome_status(rep))
         return rep
 
-    def _picture_enabled(self) -> bool:
-        return looking.is_enabled()
+    _picture_enabled = staticmethod(looking.is_enabled)
 
     def _ocr_cache(self) -> NativeOcrCache:
         return NativeOcrCache()
@@ -643,11 +648,6 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
 
         self._saw(snapshot)
         return progress.observe(snapshot, picture)
-
-    def _tell_picture(self, snap, picture: looking.Picture) -> None:
-        """Tell whoever listens that the planner is about to be given a picture of this read."""
-        if self.on_picture is not None:
-            self.on_picture((snap.app or {}).get("name") or "", looking.is_of_a_surface(snap, picture))
 
     def _settled(self, snap, heard, read_back: bool = False):
         """Wait for the current window to settle before sending an element-free action."""
