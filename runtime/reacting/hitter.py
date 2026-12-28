@@ -20,7 +20,7 @@ class Hitter:
     likeness: Likeness
     times: int
     _sight: InSight = field(default_factory=InSight, init=False)
-    _clicked: int = field(default=0, init=False)
+    _sent: int = field(default=0, init=False)
     _gone: int = field(default=0, init=False)
     _stay: int = field(default=0, init=False)
     _beside: int = field(default=0, init=False)
@@ -29,7 +29,7 @@ class Hitter:
     _delays: list[float] = field(default_factory=list, init=False)
 
     def run(self, look: Look | None) -> Ended:
-        """Go on from a first look until as many were hit as were asked for, or nothing new comes."""
+        """Send at most the requested number of clicks, including possible misses."""
         clock, began = self.senses.clock, self.senses.clock()
         last_new = began
         while True:
@@ -53,8 +53,11 @@ class Hitter:
         for thing in self._sight.things:
             self._settle(thing, look.at)
 
+        if self._sent >= self.times:
+            return False
+
         new = [thing for thing in self._sight.things if thing.click is None and self._is_known_enough(thing)]
-        if self._clicked >= self.times or not new:
+        if not new:
             return False
 
         return self._click(min(new, key=lambda thing: thing.since))
@@ -62,15 +65,13 @@ class Hitter:
     def _settle(self, thing: Seen, at: float) -> None:
         """Tell what came of a click on something that is still there: it fell beside it, or did nothing.
 
-        Where others went away at once, one that is still there is the next one, which came to the same place. Where
-        they move, one is clicked once more in any case, as the next one may have come by its way.
+        A nearby replacement can look like a miss. Neither observation can undo a click already sent.
         """
         if not thing.is_awaited or at - thing.click.at < self._patience:
             return
         if not thing.has_at(thing.click):
             thing.click = None
             self._beside += 1
-            self._clicked -= 1
             return
         others_go = self._gone > self._stay
         if thing.followers < (MOST_FOLLOWERS if others_go else int(bool(self._sight.fastest))):
@@ -99,7 +100,7 @@ class Hitter:
             return False
 
         thing.click = Shot(now + SENDING_LAG_IN_SECONDS, place)
-        self._clicked += 1
+        self._sent += 1
         if thing.came is not None:
             self._delays.append(now - thing.came)
 
@@ -110,14 +111,14 @@ class Hitter:
             return Outcome.UNSEEN
         if self._stay >= MOST_THAT_STAY and not self._gone:
             return Outcome.DEAF
-        if self._clicked >= self.times and not any(thing.is_awaited for thing in self._sight.things):
+        if self._sent >= self.times and not any(thing.is_awaited for thing in self._sight.things):
             return Outcome.DONE
-        if not self._clicked and seconds > LONGEST_UNTIL_THE_FIRST_IN_SECONDS:
+        if not self._sent and seconds > LONGEST_UNTIL_THE_FIRST_IN_SECONDS:
             return Outcome.NOTHING
-        if self._clicked and with_nothing_new > LONGEST_WITH_NOTHING_NEW_IN_SECONDS:
+        if self._sent and with_nothing_new > LONGEST_WITH_NOTHING_NEW_IN_SECONDS:
             return Outcome.QUIET
 
         return Outcome.LATE if seconds > LONGEST_HITTING_IN_SECONDS else None
 
     def _ended(self, outcome: Outcome) -> Ended:
-        return Ended(outcome, self._clicked, self._gone, self._beside, tuple(self._delays))
+        return Ended(outcome, self._sent, self._gone, self._beside, tuple(self._delays))

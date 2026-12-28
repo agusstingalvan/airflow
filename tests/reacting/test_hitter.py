@@ -30,7 +30,7 @@ def test_each_one_is_hit_soon_after_it_shows_and_nothing_else_is(kind: Kind, slo
     ended = hit_in(world, TIMES)
 
     assert ended.outcome is Outcome.DONE and ended.clicked == TIMES
-    assert (world.wrong, world.expired) == (0, 0) and world.hits >= TIMES
+    assert (world.wrong, world.expired) == (0, 0) and world.hits == TIMES
     assert sorted(world.delays[1:])[len(world.delays) // 2] <= slowest
 
 
@@ -105,15 +105,16 @@ class Dodger:
         return True
 
 
-def test_one_that_turned_round_under_the_click_is_clicked_again() -> None:
+@pytest.mark.parametrize("times, expected", [(1, [False]), (2, [False, True])])
+def test_a_missed_click_can_only_be_retried_within_the_limit(times: int, expected: list[bool]) -> None:
     world = Dodger()
     senses = Senses(world.look, world.click, lambda _: True, world.clock, world.clock.pump, lambda: None)
     look = world.look()
 
-    ended = Hitter(senses, likeness_at(look.colors, (world.left() + 12, 92)), 1).run(look)
+    ended = Hitter(senses, likeness_at(look.colors, (world.left() + 12, 92)), times).run(look)
 
-    assert world.clicks == [False, True]
-    assert (ended.clicked, ended.beside) == (1, 1)
+    assert world.clicks == expected
+    assert (ended.clicked, ended.beside) == (times, 1)
 
 
 def test_nothing_is_clicked_at_a_place_that_is_not_free() -> None:

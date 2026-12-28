@@ -24,9 +24,9 @@ class Senses:
 @dataclass(frozen=True)
 class Ended:
     outcome: Outcome
-    clicked: int = 0
+    clicked: int = 0                         # clicks sent, including possible misses
     gone: int = 0                            # of the ones that were clicked, those that went away with it
-    beside: int = 0                          # clicks that fell next to one that moves
+    beside: int = 0                          # clicks that appeared to miss a moving target
     delays_in_seconds: tuple[float, ...] = ()        # to a click, from between the last look without it and the next
 
     @property

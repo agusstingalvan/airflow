@@ -1143,6 +1143,9 @@ told apart however many there are, as on a page full of text (`pieces.py`). Each
 look (`seen.py`). One that is still there some time after its click is one that the click fell beside, or, if others
 went away at once, is taken for the next one at that place and clicked once more; after that it is one that stays, and
 is left alone. So something that looks the same and never answers is clicked twice at most, and is not counted as gone.
+The limit counts clicks sent, including apparent misses. A nearby replacement can look like
+the previous target. The planner sees possible misses separately, and they never increase
+the number of clicks allowed. An interrupted delivery stops the line. A zero count is invalid.
 What moves is seen twice first, for the click to land where it will be, and is left alone where that is outside of the
 surface or of the box. It ends after the count, 4 s with nothing new, 8
 s with nothing at all, 60 s, three that stay, a stop or another window (`hitter.py`), which the app is asked about before

@@ -34,6 +34,9 @@ def told(ended: Ended, point: tuple[int, int], color: str = "") -> str:
 
     number = {"clicked": ended.clicked, "gone": min(ended.gone, ended.clicked), "color": color}
     says = (ONE_SURFACE if color else CLICKED).format(**number)
+    if ended.beside:
+        says += f"; {ended.beside} may have missed"
+
     delay = ended.usual_delay_in_seconds
     timed = DELAY.format(milliseconds=delay * 1000) if delay is not None else ""
 

@@ -55,15 +55,25 @@ class Reacting:
         guard = Guard(self.stopped, surface.window.is_still, eyes.clock)
         scene = Scene(eyes.look, Guard(self.stopped, surface.window.holds, eyes.clock).now)
 
+        interrupted = False
+
         def halted() -> Outcome | None:
+            if interrupted:
+                return Outcome.STOPPED
+
             ended = scene.ended or guard()
             return Outcome[ended.name] if ended is not None else None
 
         def click(pixel: Point) -> bool:
+            nonlocal interrupted
             place = task.place if task.order.color else eyes.place_of(pixel)
-            scene.clicked()
+            if not ground.inside(eyes.frame, place):
+                return False
 
-            return ground.inside(eyes.frame, place) and hand.click(place)     # what moves may be out of it by then
+            scene.clicked()
+            interrupted = not hand.click(place)
+
+            return not interrupted
 
         def may_click(pixel: Point) -> bool:
             return hand.may_click(eyes.place_of(pixel))

@@ -137,7 +137,7 @@ def test_an_example_that_is_gone_by_now_is_known_from_the_picture() -> None:
 
     session.handle("click the targets as they appear", "en")
 
-    assert world.hits >= 3 and world.wrong == 0
+    assert world.hits == 3 and world.wrong == 0
 
 
 def test_two_rounds_of_a_color_run_in_one_reply_and_none_is_clicked_too_soon() -> None:

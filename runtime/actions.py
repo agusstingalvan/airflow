@@ -161,6 +161,9 @@ def parse_line(line: str) -> Action | None:
         return Action("drag", target=target, dx=parse_number(m["dx"], shown, True),
                       dy=parse_number(m["dy"], shown, True), raw=raw)
     if (m := PAIRS.match(s)) is not None:
+        if m["how"] and (count := m["how"].split()[-1]).isdecimal() and int(count) == 0:
+            raise ParseError(f"hit needs a positive count: {shown}")
+
         points = parse_points(m["points"], shown)
         moves = Action(m["verb"], target=parse_number(m["target"], shown), points=points, text=m["how"], raw=raw)
         return moves if moves.verb == "place" else replace(moves, start=points[0])
