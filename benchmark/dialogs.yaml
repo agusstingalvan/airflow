@@ -1,0 +1,32 @@
+en:
+  save:
+    title: Changes to this draft
+    message: Choose where to keep your edits.
+    rows: [Location, Version]
+    buttons: [This device, Team drive, Cloud, Original, Copy, Template, Help, Cancel, Save]
+  delete:
+    title: File removal
+    message: Choose how long to keep the files in the trash.
+    rows: [Scope, Recovery]
+    buttons: [This file, Folder, All copies, 7 days, 14 days, 30 days, Help, Keep, Delete]
+  export:
+    title: Report settings
+    message: Choose a format for the finished file.
+    rows: [Format, Content]
+    buttons: [PDF, CSV, XLSX, Summary, Details, Full report, Help, Back, Export]
+es:
+  save:
+    title: Cambios en el borrador
+    message: Hay ediciones pendientes en este documento.
+    rows: [Destino, Tipo]
+    buttons: [Este equipo, Unidad, Nube, Original, Copia, Plantilla, Ayuda, Cancelar, Guardar]
+  delete:
+    title: Archivos seleccionados
+    message: Los elementos van a la papelera por un tiempo limitado.
+    rows: [Alcance, Plazo]
+    buttons: [Este archivo, Carpeta, Copias, 7 horas, 14 horas, 30 horas, Ayuda, Conservar, Eliminar]
+  export:
+    title: Opciones del informe
+    message: Hay tres formatos disponibles para el archivo final.
+    rows: [Formato, Contenido]
+    buttons: [PDF, CSV, XLSX, Resumen, Detalle, Completo, Ayuda, Volver, Exportar]

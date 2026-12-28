@@ -52,6 +52,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"measured runs per scene target (default: {MEASURED_RUNS})",
     )
     parser.add_argument("--warm-up", type=int, default=None, help=f"warm-up passes (default: {WARM_UP_RUNS})")
+    parser.add_argument(
+        "--dialogs", action="store_true", help="use six 1024 by 640 dialogs with small adjacent controls",
+    )
     parser.add_argument("--side", type=int, default=None, help=f"pointer image side (default: {DEFAULT_SIDE})")
     parser.add_argument(
         "--max-new-tokens",
@@ -120,6 +123,11 @@ def main(argv: Sequence[str] | None = None, *, setup: BenchmarkSetup | None = No
         )
         options = _selected_options(arguments, base)
         models = _parse_model_groups(arguments.model) if arguments.model else base.models
+        if arguments.dialogs:
+            from benchmark.dialogs import build_dialogs
+
+            base = replace(base, scenes=build_dialogs())
+
         selected = replace(base, models=models, runs=runs, warm_up_runs=warm_up_runs, options=options)
     except ValueError as error:
         parser.exit(2, f"{parser.prog}: error: {error}\n")
