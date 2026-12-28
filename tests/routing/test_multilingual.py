@@ -5,7 +5,7 @@ import yaml
 
 from runtime import hush, lang, negation
 from runtime.actions import Action
-from runtime.fast import Router
+from runtime.fast import Router, scroll_phrases
 from runtime.safety import classify, label_risk
 from runtime.snapshot import Element, Snapshot
 from transcription.langid import detect
@@ -167,11 +167,14 @@ def test_one_short_scroll_preserves_direction_in_auto_mode(up: str, down: str) -
 
 @pytest.mark.parametrize("code", LANGUAGES)
 def test_no_scroll_phrase_is_listed_under_two_directions(code: str) -> None:
-    directions = lang.document(code).get("scroll") or {}
-    owners: dict[str, list[str]] = {}
+    """Check both pack-specific and shared scroll phrases before the router indexes them."""
+    directions = lang.document(code).get("scroll") or scroll_phrases()[code]
+    owners: dict[str, set[str]] = {}
+
     for direction, phrases in directions.items():
         for phrase in phrases:
-            owners.setdefault(" ".join(str(phrase).lower().split()), []).append(direction)
+            normalized = " ".join(lang.fold(phrase).split())
+            owners.setdefault(normalized, set()).add(direction)
 
     assert {phrase: found for phrase, found in owners.items() if len(found) > 1} == {}
 
