@@ -110,17 +110,18 @@ def _load_catalogue(cfg: dict) -> None:
     """data/sites.yaml: a few hundred sites by the names people say, each with its home page and,
     where it was checked, its search-results URL. What data/fast.yaml already names keeps its
     own entry."""
-    cfg["names_with_other_hosts"] = set()
+    cfg["host_prefixes"] = set()
     for e in entries():
         url = str(e.get("url") or "")
         if not url.startswith("https://"):
             continue
         host = hosts.match_key(hosts.canonical_url_host(url))
+        for alternative in e.get("other_hosts") or ():
+            parts = L.fold(alternative).split(".")
+            cfg["host_prefixes"].update(".".join(parts[:end]) for end in range(1, len(parts)))
         for names in (e.get("names") or {}).values():
             for name in names or []:
                 cfg["sites"].setdefault(L.fold(str(name)), url)
-                if e.get("other_hosts"):
-                    cfg["names_with_other_hosts"].add(L.fold(str(name)))
         if e.get("search"):
             cfg["site_search"].setdefault(host, (str(e["search"]), str(e.get("search_style") or "plus")))
         if e.get("result_path"):

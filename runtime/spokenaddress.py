@@ -17,3 +17,10 @@ def address_of(pack: _Pack, tokens: list[str]) -> str | None:
         return None
 
     return known or f"https://{host}"
+
+
+def may_continue(pack: _Pack, tokens: list[str]) -> bool:
+    """Whether a spoken or written name could still become a longer catalogued host."""
+    host = ".".join(token for token in tokens if token not in pack.spoken_dots)
+
+    return host in config()["host_prefixes"]
