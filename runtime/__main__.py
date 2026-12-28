@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .live import LiveReport
+    from .live import LiveCommand, LiveReport
     from .safety import StopFlag
     from .stop import GuardSet
     from .takeover import TakeoverWatcher
@@ -171,9 +171,7 @@ class CommandLine:
         from .planner import BrainError
 
         arguments = self.arguments
-        language = arguments.lang
-        if language == "auto":
-            language = self._detect_language(arguments.text)
+        language = self._detect_language(arguments.text) if arguments.lang == "auto" else arguments.lang
         reader = self._make_reader()
         if not reader.trusted():
             reader.prompt_trust()
@@ -192,16 +190,18 @@ class CommandLine:
             print(_display_text(error), file=sys.stderr)
             return 2
 
-        confirmer = self._make_confirmer()
-        executor = self._make_executor(reader, confirmer, guards)
+        executor = self._make_executor(reader, self._make_confirmer(), guards)
         session = self._make_session(brain, executor, reader)
         trigger = None if arguments.no_trigger else self._make_trigger()
         live = self._make_live(session, executor, trigger)
         self._connect_planner(live, language)
         live.deliberate = True
         live.start()
+        return self._dispatch_text(live, language)
+
+    def _dispatch_text(self, live: LiveCommand, language: str) -> int:
         live.speech_started()
-        self._show_report(live.finish(arguments.text, language))
+        self._show_report(live.finish(self.arguments.text, language))
         return 0
 
     def _make_service(self, on_event: Callable[[str, dict[str, object]], None]) -> object:

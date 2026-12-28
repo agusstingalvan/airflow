@@ -1,0 +1,15 @@
+# Use the Airflow virtual environment and set PYTHONPATH to the checkout root.
+# The official launcher creates a separate working directory for each task.
+command = ["python", "-P", "-u", "-m", "benchmark.desktop", "{prompt}"]
+stopped_by_user = "Airflow desktop task stopped"
+
+[env]
+AIRFLOW_LOG = "timings"
+AIRFLOW_LOGS = "{run_dir}/logs"
+AIRFLOW_WORLD_FILE = "{run_dir}/world.yaml"
+AIRFLOW_MEMORY = "{run_dir}/memory.json"
+AIRFLOW_PLANS = "{run_dir}/plans.json"
+AIRFLOW_RECALL = "{run_dir}/recall.json"
+AIRFLOW_APP_NOTES = "{run_dir}/app-notes.json"
+AIRFLOW_ROUTINES = "{run_dir}/routines.json"
+AIRFLOW_ME = "{run_dir}/me.yaml"
