@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from .. import ground
 from ..actions import Action
 from ..moving import rules
-from ..result import DONE, STALE, STOPPED, TIMED, Result
+from ..result import DONE, REFUSED, STALE, STOPPED, TIMED, Result
 from ..safety import classify
 from . import words
 from .enums import Outcome
@@ -37,11 +37,14 @@ def run(reacting: Reacting, host: Host, course: Course) -> Result:
         return Result(STALE, action.line(), words.OFF_THE_SURFACE)
 
     order = order_of(action)
+    may_click = free_places(course.snapshot)
+    if order.color and not may_click(places[0]):
+        return Result(REFUSED, action.line(), words.RISKY_CONTROL, fallback=TIMED)
 
     def click(place: Point) -> bool:
         return host._click(*place, settle_s=0.0)
 
-    ended = reacting.hit(Hand(click, free_places(course.snapshot)), course.surface,
+    ended = reacting.hit(Hand(click, may_click), course.surface,
                          Task(order, places[0], _area(places, element), action.points[0]))
     status = DONE if ended.clicked else STALE
     status = STOPPED if ended.outcome is Outcome.STOPPED else status

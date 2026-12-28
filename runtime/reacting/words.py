@@ -17,6 +17,7 @@ WHY = {
     Outcome.STOPPED: "it was stopped",
 }
 OFF_THE_SURFACE = "a point is outside the surface"
+RISKY_CONTROL = "a control at this point cannot be clicked automatically"
 ONE_SURFACE = "clicked on {color}, times: {clicked}"
 
 
