@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol, TypedDict
 
 from . import openfile
@@ -37,6 +37,7 @@ class Binding:
     url: str = ""
     _url_is_valid: bool = field(default=True, repr=False)
     file: str = field(default="", compare=False, repr=False)     # what the window shows, when it is a file: "~/a.png"
+    multiple_pages: bool = field(default=False, compare=False, repr=False)
 
     @classmethod
     def capture(cls, tree: Node, accessibility: Accessibility | None = None) -> Binding | None:
@@ -45,17 +46,27 @@ class Binding:
         if window is None:
             return None
 
+        first_page = None
+        pages = 0
         queue: deque[tuple[Node, tuple[int, ...]]] = deque([(tree, ())])
         while queue:
             node, path = queue.popleft()
             if node.get("offscreen"):
                 continue
-            if node.get("role") == "AXWebArea" and node.get("_ax") is not None:
-                return cls._capture_page(window, node, _live_path(tree, path), accessibility)
+            if node.get("role") == "AXWebArea":
+                pages += 1
+                if first_page is None and node.get("_ax") is not None:
+                    first_page = cls._capture_page(window, node, _live_path(tree, path), accessibility)
+                if first_page is not None and pages > 1:
+                    return replace(first_page, multiple_pages=True)
+                continue
             if node.get("in_web"):
                 continue
 
             queue.extend((child, (*path, index)) for index, child in enumerate(node.get("children", [])))
+
+        if first_page is not None:
+            return first_page
 
         return cls(window, file=openfile.file_of(accessibility, window) or openfile.folder_shown(tree))
 

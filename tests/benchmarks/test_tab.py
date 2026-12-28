@@ -2,9 +2,11 @@ from dataclasses import replace
 
 import pytest
 
-from benchmark.desktop import delegate
-from runtime.actions import Action
+from benchmark.desktop import DesktopTab, delegate
+from runtime import axtree, surface
+from runtime.actions import Action, parse_line
 from runtime.snapshot import Snapshot
+from tests.accessibility.test_controls import window
 from tests.benchmarks.test_desktop import PROMPT, TAB, DocumentSession
 from tests.support.axfakes import CountingAX, FakeReader
 from tests.support.longtask_fakes import Planner
@@ -52,9 +54,63 @@ def test_keys_follow_the_focus_chain(parent: str | None) -> None:
 
 
 def test_drag_requires_two_page_controls() -> None:
-    snapshot = DocumentSession("done")._read_front(None)
+    session = DocumentSession("done")
+    snapshot = session._read_front(None)
     action = Action("drag", target=1, target2=2)
-    assert TAB.allows(snapshot, action, None)
+    assert TAB.allows(snapshot, action, session.reader)
 
     changed = replace(snapshot, elements=[snapshot.get(1), replace(snapshot.get(2), in_web=False)])
-    assert not TAB.allows(changed, action, None)
+    assert not TAB.allows(changed, action, session.reader)
+
+
+@pytest.mark.parametrize("layout", ["single", "nested", "siblings"])
+def test_only_one_top_level_document_can_supply_the_task(layout: str) -> None:
+    nodes = window(["page", "frame"] if layout == "siblings" else ["page"])
+    nodes["page"] = {"AXRole": "AXWebArea", "AXURL": TAB.binding.url, "AXFrame": [0, 0, 450, 600],
+                     "AXChildren": ["frame"] if layout == "nested" else []}
+    if layout != "single":
+        left = 450 if layout == "siblings" else 20
+        nodes["frame"] = {"AXRole": "AXWebArea", "AXURL": TAB.binding.url, "AXFrame": [left, 30, 400, 400]}
+
+    reader = FakeReader(CountingAX(nodes))
+    snapshot = axtree.capture(reader, app={"pid": TAB.pid, "bundle_id": "com.google.Chrome"}, menus=False)
+    tab = DesktopTab.from_snapshot(snapshot)
+
+    if layout != "single":
+        assert reader.ax.calls_for("frame") > 0
+
+    if layout == "siblings":
+        assert tab is None
+    else:
+        assert tab is not None and tab.binding.page == "page"
+
+
+@pytest.mark.parametrize("handle", ["b1", "b2"])
+def test_both_ends_of_a_drag_must_belong_to_the_bound_page_even_when_marked_web(handle: str) -> None:
+    session = DocumentSession("done")
+    snapshot = session._read_front(None)
+    session.reader.ax.nodes[handle]["AXParent"] = "other"
+
+    assert not TAB.allows(snapshot, parse_line("drag #1 #2"), session.reader)
+
+
+@pytest.mark.parametrize("line", ["key tab", "scroll down"])
+def test_one_focus_check_cannot_authorize_repeated_actions(line: str) -> None:
+    session = DocumentSession("done")
+    snapshot = session._read_front(None)
+
+    assert TAB.allows(snapshot, parse_line(line), session.reader)
+    assert not TAB.allows(snapshot, parse_line(f"{line} x2"), session.reader)
+
+
+@pytest.mark.parametrize("line", ["steer #1 40 50", "aim #1 40 50 60 10", "place #1 40 2"])
+def test_actions_that_send_arrows_need_page_focus_even_for_a_valid_control(line: str) -> None:
+    session = DocumentSession("done")
+    snapshot = session._read_front(None)
+    canvas = replace(snapshot.get(1), role="AXImage", kind=surface.SURFACE_KIND, frame=[0, 0, 800, 600])
+    snapshot = replace(snapshot, elements=[canvas])
+    action = parse_line(line)
+
+    assert TAB.allows(snapshot, action, session.reader)
+    session.reader.ax.nodes["app"]["AXFocusedUIElement"] = "window"
+    assert not TAB.allows(snapshot, action, session.reader)

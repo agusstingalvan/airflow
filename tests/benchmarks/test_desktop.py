@@ -8,6 +8,7 @@ import pytest
 from benchmark.desktop import DesktopTab, Template, delegate
 from runtime.binding import Binding
 from runtime.snapshot import Snapshot
+from tests.support.axfakes import CountingAX, FakeReader
 from tests.support.longtask_fakes import BoardSession, Planner
 
 RULES = "\n\nKeep this tab open. Do not start the next task. The example mentions checkout."
@@ -22,6 +23,9 @@ class DocumentSession(BoardSession):
     def __init__(self, line: str | Planner, *, in_web: bool = True, other: bool = False) -> None:
         super().__init__(line if isinstance(line, Planner) else Planner([line, "done"]))
         self.other, self.in_web = other, in_web
+        parent = "page" if in_web else "window"
+        self.reader.ax = CountingAX({"app": {"AXFocusedUIElement": "group"}, "b1": {"AXParent": "group"},
+                                    "group": {"AXParent": parent}, "b2": {"AXParent": parent}})
 
     def _read_front(self, heard: object) -> Snapshot:
         snap = super()._read_front(heard)
@@ -91,8 +95,6 @@ def test_losing_the_tab_stops_the_episode_before_the_next_planner_turn() -> None
 
 
 def test_the_same_address_in_a_different_tab_is_not_the_original_document() -> None:
-    from tests.support.axfakes import CountingAX, FakeReader
-
     url = "https://realtimeagents.org/arena/run/test"
     tab = DesktopTab(41, Binding("window", (0,), "first", url))
     nodes = {"app": {"AXFocusedWindow": "window"}, "window": {"AXChildren": ["first"]},

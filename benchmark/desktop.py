@@ -8,12 +8,13 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from runtime import axtree, negation, target
+from runtime import axtree, negation, surface, target
 from runtime.__main__ import CommandLine
 from runtime.actions import VERBS, Action
 from runtime.binding import Accessibility, Binding
 from runtime.fast import config
 from runtime.longtask import AutomaticTurns
+from runtime.moving.rules import KEYS_SENT_HERE
 from runtime.ownplanner import DEFAULT_TASK_ROUNDS
 from runtime.recall.access import untrusted
 from runtime.result import DONE, FAILED, NOOP, REFUSED, STALE, STOPPED
@@ -30,7 +31,7 @@ PAGE_KEYS = frozenset({"up", "down", "left", "right", "space", "return", "enter"
 ORIGINS = frozenset({"realtimeagents.org", "www.realtimeagents.org"})
 HALT = "Airflow desktop task stopped"
 TAB_CHECK_SECONDS = 0.15
-MAX_FOCUS_DEPTH = 64
+MAX_PAGE_DEPTH = 64
 NO_CONTROL = frozenset({"look", "long", "answer", "done", "wait"})
 
 
@@ -66,7 +67,7 @@ class DesktopTab:
             return None
         if snapshot.app.get("bundle_id") != "com.google.Chrome" or snapshot.scope:
             return None
-        if snapshot.dialog or snapshot.context_menu:
+        if binding.multiple_pages or snapshot.dialog or snapshot.context_menu:
             return None
         if not isinstance(binding.url, str) or any(character.isspace() for character in binding.url):
             return None
@@ -83,37 +84,39 @@ class DesktopTab:
         return bool(front and front.get("pid") == self.pid and self.binding.matches(accessibility, self.pid))
 
     def allows(self, snapshot: Snapshot, action: Action, reader: object) -> bool:
-        """Require verified web controls, or page focus for a key or directional scroll."""
-        if action.finds_itself or action.dx is not None or action.dy is not None:
+        """Verify the live page ancestry of each target and the focus for keyboard actions."""
+        if action.finds_itself or action.dx is not None or action.dy is not None or action.times != 1:
             return False
-        if action.target is None:
-            if action.verb in ("key", "scroll"):
-                return self._has_focus(reader)
-            return action.verb in NO_CONTROL
+        if action.target is None and action.verb in NO_CONTROL:
+            return True
 
-        for number in (action.target, action.target2):
-            if number is None:
-                continue
-            control = snapshot.get(number)
-            if not control or not control.in_web or control.secure or control.leaves or control.seen:
-                return False
-
-        return True
-
-    def _has_focus(self, reader: object) -> bool:
         try:
             ax = reader.ax
-            focused = ax.attr_raw(ax.app_element(self.pid), "AXFocusedUIElement")
-            for _ in range(MAX_FOCUS_DEPTH):
-                if focused is None or focused == self.binding.window:
-                    return False
-                if focused == self.binding.page:
-                    return True
-                focused = ax.attr_raw(focused, "AXParent")
+            if action.target is None:
+                return action.verb in ("key", "scroll") and self._has_focus(ax)
+            if action.verb in KEYS_SENT_HERE and not self._has_focus(ax):
+                return False
+
+            return all(self._allows_control(snapshot, number, ax)
+                       for number in (action.target, action.target2) if number is not None)
         except (AttributeError, LookupError, RuntimeError, TypeError, ValueError, OSError):
             return False
 
-        return False
+    def _allows_control(self, snapshot: Snapshot, number: int, ax: Accessibility) -> bool:
+        control = snapshot.get(number)
+        if not control or not control.in_web or control.secure or control.leaves or control.seen:
+            return False
+
+        return self._inside(ax, control.handle)
+
+    def _has_focus(self, ax: Accessibility) -> bool:
+        return self._inside(ax, ax.attr_raw(ax.app_element(self.pid), "AXFocusedUIElement"))
+
+    def _inside(self, ax: Accessibility, handle: object) -> bool:
+        def parent(node: object) -> object | None:
+            return None if node == self.binding.window else ax.attr_raw(node, "AXParent")
+
+        return surface.reaches(handle, self.binding.page, parent, limit=MAX_PAGE_DEPTH)
 
 
 def trace_action(message: str) -> None:
