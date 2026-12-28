@@ -74,15 +74,29 @@ def test_the_planner_is_told_where_it_fits_and_its_lines_land_there() -> None:
     assert session.lines[1] in hint and len(world.landed) >= 3
 
 
-def test_an_activity_is_placed_for_from_the_start_when_the_first_answer_would_come_too_late() -> None:
-    world = Stack(Kind(rows_a_second=10.0), 4, WallClock())
-    session = ListedPlaces(world, 2)
-    landed: list[int] = []
-    session.brain.on_asked = lambda: (landed.append(len(world.landed)), session.answer())[1]
+@pytest.mark.parametrize(("rows", "urgent"), [(14, True), (20, False)])
+def test_an_activity_is_placed_for_from_the_start_when_the_first_answer_would_come_too_late(
+    rows: int, urgent: bool,
+) -> None:
+    # The same pile and piece leave seven or thirteen free rows, on opposite sides of the first reply deadline.
+    world = Stack(Kind(rows=rows, is_smooth=True, looks=(0.035, 0.035)), 4)
+    session = ListedPlaces(world, 1, slow_turns=0)
+    session.monotonic = world.clock
+    before_reply: list[tuple[int, tuple[str, ...]]] = []
 
+    def answer() -> None:
+        before_reply.append((len(world.landed), tuple(world.sent)))
+        session.brain.replies[0] = "done"
+
+    session.brain.on_asked = answer
     session.handle("play the game", "en")
 
-    assert landed[0] >= 1 and world.sent
+    landed, keys = before_reply[0]
+    note = session.brain.turns[0]["notes"][-1]
+    if urgent:
+        assert landed >= 1 and "space" in keys and words.KEPT.format(kept=1) in note
+    else:
+        assert landed == 0 and not keys and "place #1" in note
 
 
 def test_nothing_is_placed_with_no_line_for_it_where_the_request_asks_for_no_activity() -> None:
