@@ -12,6 +12,9 @@ export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 /** Every benchmark run, with its cost and conditions. */
 export const NUMBERS_URL = `${REPO_URL}/blob/main/documentation/BENCHMARKS.md`;
 
+/** Source of the 15 live tasks. */
+export const REALTIME_BENCH_URL = "https://realtimeagents.org/";
+
 /** Who makes it, on X. */
 export const MAKER_URL = "https://x.com/galfrevn";
 
