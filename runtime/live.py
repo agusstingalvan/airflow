@@ -1849,10 +1849,10 @@ class LiveCommand(LiveMemory, RecipeRunner, ResultNavigation, ScreenNavigation, 
     def _reconcile(self, steps) -> list[str]:
         """Compare what was acted on with the final transcript. Returns the misfires."""
         decision = settle(steps, FiredClauses(self.fired, self.fired_text, self.acted))
-
         if decision.released_clause is not None:
             del self.fired[decision.released_clause]
-            self.revision.change(decision.released_clause)
+            if not decision.remainder:
+                self.revision.change(decision.released_clause)
         elif decision.should_halt:
             self.halted = "the words changed after part of the command had been carried out"
             self.revision.change()

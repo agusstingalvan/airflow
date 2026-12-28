@@ -3,6 +3,7 @@ import pytest
 from runtime.fast import BRAIN, READY, Step
 from runtime.live import LiveCommand
 from runtime.reconcile import FiredClauses, Reconciliation, reconcile
+from runtime.revision import Revision
 
 NOTES = 'open_app "Notes"'
 MAPS = 'open_app "Maps"'
@@ -212,6 +213,17 @@ def test_a_counted_clause_followed_by_a_fired_clause_halts() -> None:
     result = reconcile(steps, _fired({0: "scroll down", 1: NOTES}, {0: "scroll down", 1: "open notes"}))
 
     assert result.remainder == "" and result.should_halt
+
+
+def test_a_scroll_still_in_the_queue_counts_toward_the_final_count() -> None:
+    command = _command({0: "scroll down"}, {0: "scroll down"}, {})
+    command.revision = Revision()
+    queued = command.revision.ticket(0)
+    steps = [_step(0, READY, "scroll down x3", "scroll down three times")]
+
+    assert command._reconcile(steps) == []
+    assert command.revision.is_current(queued)
+    assert steps[0].line == "scroll down x2"
 
 
 def test_the_released_clause_fires_only_the_remainder() -> None:
