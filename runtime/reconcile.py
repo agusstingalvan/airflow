@@ -53,6 +53,8 @@ def reconcile(steps: Sequence[Step], fired_clauses: FiredClauses) -> Reconciliat
             continue
 
         left = remainder(line, final.get(index)) if index == latest else None
+        if left == "":
+            return Reconciliation((line,), should_halt=True)
         if left:
             return Reconciliation((), released_clause=index, remainder=left)
 

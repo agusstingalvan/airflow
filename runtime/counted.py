@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from re import Match
 from typing import TYPE_CHECKING
 
 from . import lang as L
@@ -20,7 +21,7 @@ LAST_SINGLE_DIGIT = 9
 COUNTABLE_VERBS = ("scroll ", "key ")
 
 Parse = Callable[..., "list[Step]"]
-Reparse = Callable[[str, bool], "list[Step]"]
+Reparse = Callable[[str], "list[Step]"]
 
 
 @dataclass(frozen=True)
@@ -74,27 +75,23 @@ def _bounded(width: int, times: int) -> tuple[int, int] | None:
 
 def _value(word: str, vocabulary: CountWords) -> int | None:
     if word.isascii() and word.isdecimal():
-        return int(word)
+        return int(word) if len(word) <= len(str(MOST_TIMES)) else None
 
     return vocabulary.numbers.get(word)
-
-
-def _is_tens(value: int | None) -> bool:
-    return value is not None and value >= FIRST_TENS and value % 10 == 0
 
 
 def _number_before(words: Sequence[str], vocabulary: CountWords) -> tuple[int, int] | None:
     """(how many words, the number) that end these words: "twenty five" is (2, 25), "treinta y cinco" is (3, 35)."""
     if not words or (last := _value(words[-1], vocabulary)) is None:
         return None
-    if not 1 <= last <= LAST_SINGLE_DIGIT:
+    if words[-1].isdecimal() or not 1 <= last <= LAST_SINGLE_DIGIT:
         return 1, last
 
     before = words[:-1]
-    if before and _is_tens(_value(before[-1], vocabulary)):
-        return 2, _value(before[-1], vocabulary) + last
-    if len(before) > 1 and before[-1] in vocabulary.joiners and _is_tens(_value(before[-2], vocabulary)):
-        return 3, _value(before[-2], vocabulary) + last
+    width = 3 if before and before[-1] in vocabulary.joiners else 2
+    tens = vocabulary.numbers.get(words[-width]) if len(words) >= width else None
+    if tens is not None and tens >= FIRST_TENS and tens % 10 == 0:
+        return width, tens + last
 
     return 1, last
 
@@ -107,7 +104,7 @@ def counted_line(line: str, times: int) -> str:
 def remainder(fired: str, final: str | None) -> str | None:
     """What is left to do of a counted line when a first part of it already ran.
 
-    "scroll down" ran and the speech ended as "scroll down x3": two more, so the three are not four.
+    Return None for unrelated lines, an empty string if already covered, or the missing actions.
     """
     if final is None or not fired.startswith(COUNTABLE_VERBS):
         return None
@@ -115,7 +112,10 @@ def remainder(fired: str, final: str | None) -> str | None:
     done_line, done = _split(fired)
     final_line, times = _split(final)
 
-    return counted_line(final_line, times - done) if final_line == done_line and times > done else None
+    if final_line != done_line:
+        return None
+
+    return counted_line(final_line, times - done) if times > done else ""
 
 
 def _split(line: str) -> tuple[str, int]:
@@ -143,30 +143,55 @@ def parsed(parse: Parse, text: str, code: str, final: bool, quiet_ms: float, sit
     steps = parse(text, code, final, quiet_ms, site, **context)
     vocabulary = count_words(code)
 
-    def reparse(words: str, closed: bool) -> list[Step]:
-        return parse(words, code, closed, grown_close_ms(), site)
+    def reparse(words: str) -> list[Step]:
+        return parse(words, code, True, grown_close_ms(), site)
 
-    return [_counted(step, vocabulary, final or step.index < len(steps) - 1, reparse) for step in steps]
+    return [_counted(step, vocabulary, final, reparse) for step in steps]
 
 
-def _counted(step: Step, vocabulary: CountWords, closed: bool, reparse: Reparse) -> Step:
+def _plain_count(tokens: Sequence[Match[str]], start: int, end: int) -> bool:
+    if start < 1:
+        return False
+
+    for index in range(start, end):
+        previous, current = tokens[index - 1], tokens[index]
+        gap = current.string[previous.end():current.start()]
+        if gap.isspace() or (index == start and gap.startswith(",") and gap[1:].isspace()):
+            continue
+        if gap == "-" and start < index < end - 1 and previous.group().isalpha() and current.group().isalpha():
+            continue
+        return False
+
+    return True
+
+
+def _counted(step: Step, vocabulary: CountWords, final: bool, reparse: Reparse) -> Step:
+    from .fast import WAIT
+
     if step.outcome is not None:
         return step
 
-    heard = TOKEN.findall(step.text)
-    folded = [L.fold(word) for word in heard]
+    tokens = list(TOKEN.finditer(step.text))
+    folded = [L.fold(token.group()) for token in tokens]
     folded = folded[:len(folded) - ends(folded, vocabulary.fillers)]
     found = read_count(folded, vocabulary)
     if found is None:
         return step
 
-    resolved = reparse(" ".join(heard[:len(folded) - found[0]]), closed)
+    start = len(folded) - found[0]
+    if not _plain_count(tokens, start, len(folded)):
+        return step
+
+    resolved = reparse(" ".join(token.group() for token in tokens[:start]))
     if len(resolved) != 1 or resolved[0].outcome is None:
         return step
 
     lines = resolved[0].recipe or (resolved[0].line,)
     if len(lines) != 1 or lines[0] not in (config().get("counted") or {}).get("lines", ()):
         return step
+
+    if not final:
+        return replace(step, status=WAIT)
 
     said = counted_line(lines[0], found[1])
     if resolved[0].recipe:

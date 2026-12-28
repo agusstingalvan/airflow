@@ -221,3 +221,22 @@ def test_the_released_clause_fires_only_the_remainder() -> None:
 
     assert misfires == [] and command.fired == {}
     assert steps[0].line == "scroll down x2"
+
+
+@pytest.mark.parametrize("final", ["scroll down x2", "scroll down"])
+def test_a_smaller_count_does_not_replay_the_scroll(final: str) -> None:
+    command = _command({0: "scroll down x3"}, {0: "scroll down three times"}, {})
+    steps = [_step(0, READY, final, "scroll down")]
+
+    assert command._reconcile(steps) == ["scroll down x3"]
+    assert command.halted
+    assert command.fired == {0: "scroll down x3"}
+
+
+def test_a_larger_count_only_releases_the_missing_scrolls() -> None:
+    command = _command({0: "scroll down x2"}, {0: "scroll down twice"}, {})
+    steps = [_step(0, READY, "scroll down x5", "scroll down five times")]
+
+    assert command._reconcile(steps) == []
+    assert command.fired == {}
+    assert steps[0].line == "scroll down x3"
