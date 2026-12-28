@@ -129,6 +129,8 @@ def _run_checker(root: Path, pack: str) -> subprocess.CompletedProcess[str]:
         ("confirm: {}\nscroll: {}\n", "es.yaml: expected a mapping with code: es"),
         ("code: fr\nconfirm: {}\n", "es.yaml: expected a mapping with code: es"),
         ("code: [\n", "es.yaml: invalid YAML"),
+        ("code: es\nno: []\n", "es.yaml: expected text block names"),
+        ("code: es\nextra: {}\n0: {}\n", "es.yaml: expected text block names"),
     ],
 )
 def test_the_command_reports_a_broken_pack_and_continues(tmp_path: Path, pack: str, diagnostic: str) -> None:

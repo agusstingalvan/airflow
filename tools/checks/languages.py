@@ -148,7 +148,11 @@ def check_installed_packs() -> Report:
     invalid = []
     for path in sorted(Path(lang.LANG_DIR).glob("*.yaml")):
         try:
-            documents[path.stem] = lang.document(path.stem)
+            document = lang.document(path.stem)
+            if not all(isinstance(name, str) for name in document):
+                invalid.append(f"{path.name}: expected text block names")
+                continue
+            documents[path.stem] = document
 
         except (yaml.YAMLError, UnicodeDecodeError):
             invalid.append(f"{path.name}: invalid YAML or UTF-8 encoding")
