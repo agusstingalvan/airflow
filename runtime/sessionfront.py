@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from . import axtree, busycontrol, fast, savedialog
@@ -12,6 +13,7 @@ from .session_policy import takes_conversation
 from .session_types import FrontContext, Report
 
 if TYPE_CHECKING:
+    from .actions import Action
     from .answerrequest import AnswerRequest
     from .conversation import Conversation
     from .plandispatch import Planner
@@ -44,6 +46,26 @@ class SessionFront:
     monotonic: Callable[[], float]
     _stayed_disabled: busycontrol.Handles = ()
     asked_ahead: Planner | None = None       # answers the first turn of a request that was asked while it was said
+
+    _boundary: Callable[[axtree.Snapshot, Action | None], bool] | None = None
+
+    @contextmanager
+    def restricted_to(self, boundary: Callable[[axtree.Snapshot, Action | None], bool]) -> Iterator[None]:
+        """Apply a document policy through every turn and any recovery attempt."""
+        if self._boundary is not None:
+            raise RuntimeError("This session already has a document policy")
+        self._boundary = boundary
+        try:
+            yield
+        finally:
+            self._boundary = None
+
+    def _outside(self, report: Report, snapshot: axtree.Snapshot, action: Action | None = None) -> bool:
+        if self._boundary is None or self._boundary(snapshot, action):
+            return False
+
+        report.stopped = True
+        return True
 
     def _stop_if_requested(self, report: Report) -> bool:
         """Mark the report stopped and return whether the stop key is held."""
@@ -94,6 +116,8 @@ class SessionFront:
     def _read_front(self, heard: tuple[Watch, int] | Traversal | None) -> axtree.Snapshot:
         """The app in front; while its watch is listening, its last read is given again when
         nothing can have changed since (runtime/reuse.py), at no cost."""
+        if self._boundary is not None:
+            return self._read_recorded(lambda: axtree.capture(self.reader, menus=False))
         if isinstance(heard, Traversal):
             return self._read_recorded(
                 lambda: axtree.capture(self.reader, menus=False, document=heard.goal.document_scroll))
@@ -108,7 +132,7 @@ class SessionFront:
         one."""
         from . import reuse
         needs_another = axtree.is_context_menu_noted() or axtree.is_reading_whole_page() or not reuse.is_enabled()
-        if still is None or needs_another or not _is_whole(still):
+        if self._boundary is not None or still is None or needs_another or not _is_whole(still):
             return self._read_front(heard)
 
         guard = StructuralGuard()
@@ -123,6 +147,8 @@ class SessionFront:
     def _read_recorded(self, capture: Callable[[], axtree.Snapshot]) -> axtree.Snapshot:
         started = self._listen(None, front=True)
         snapshot = capture()
+        if self._boundary is not None and not self._boundary(snapshot, None):
+            return axtree.Snapshot(app={}, stats={"error": "out of scope"})
         if started is not None:
             watch, mark = started
             record_revision(snapshot, watch, start_mark=mark)
@@ -135,6 +161,8 @@ class SessionFront:
 
     def _front_context(self) -> FrontContext:
         """Read the front page address once."""
+        if self._boundary is not None:
+            return FrontContext(None)
         try:
             return FrontContext(self._front_url())
         except Exception:  # noqa: BLE001
@@ -221,7 +249,7 @@ class SessionFront:
         """The text of the page or window in front, as a note for the brain. No page text is read
         when the cloud planner is shown only the names of controls."""
         from . import pagetext
-        if cloud and not getattr(self.brain, "sees_content", True):
+        if self._boundary is not None or (cloud and not getattr(self.brain, "sees_content", True)):
             return CONTROLS_PAGE_NOTE, []
         got = pagetext.read(self.reader)
         if not got.get("text"):

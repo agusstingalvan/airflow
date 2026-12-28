@@ -98,8 +98,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
         """Store the collaborators; watch_factory builds the app watches, or runtime watches by default."""
         self.brain, self.ex, self.reader = brain, executor, reader
         self.max_rounds, self.settle_s, self.log = max_rounds, settle_s, log
-        self.generation = 0      # one more for every read of the screen and every action that changes it
-        self._settle_seconds: list[float] = []   # how long each wait after an action took, for the report
+        self.generation, self._settle_seconds = 0, []
         make_watches = watches if watch_factory is None else watch_factory
         self.watches = None if getattr(executor, "dry_run", False) else make_watches()
 
@@ -205,17 +204,16 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     still = replan_wait.take_still(is_wanted=not must_read)
                     snap = kept_read or self._once_it_answers(self._read_after(still, traversal or heard), pressed)
                     rep.seen = (snap, heard) if heard is not None else None
-                first_snap = pressed = None
-                self.generation += 1
+                first_snap, pressed, self.generation = None, None, self.generation + 1
                 rep.actions_at_fresh_replan = len(rep.actions) if rounds > 1 or self.goes_on_from else None
-                if ends_for_closed_window(rep):
+                if ends_for_closed_window(rep) or self._outside(rep, snap):
                     break                            # what was read is the user's app, never the planner's to see
                 if not_answering(snap):
                     self.reader.pump(0.6)
                     snap = self._read_front(traversal)
                     first_picture = pending_plan = None     # a plan made for a read that did not answer does not run
                     self.generation += 1
-                    if not_answering(snap):
+                    if self._outside(rep, snap) or not_answering(snap):
                         rep.note = rep.error = "the app in front is not answering"
                         break
                 visual.arm(snap, self.watches)
@@ -321,8 +319,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                 if asked_to_look:
                     history.append(f"look   -> {looking.outcome(picture, snap)}")
                     cannot_see, asked_to_look = picture is None, False
-                told = projection.view(windowed=budget.long or automatic)
-                drafted = pending_plan is not None
+                told, drafted = projection.view(windowed=budget.long or automatic), pending_plan is not None
                 motion.begin(snap, picture)
                 planner_picture = picture or roundpicture.behind_menu(pictures, snap)
                 if picture is not None and replay_picture is None and pictures is not None:
@@ -330,6 +327,8 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     if isinstance(pictures.screen, PictureScreen):
                         visual.begin(pictures.screen, snap, picture.observation)
                         planner_picture = motion.first_look(planner_picture, routing.activity_like(transcript, lang))
+                if self._outside(rep, snap):
+                    break
                 debug.plan(rounds, planning=not drafted and traversal is None)
                 plan, pending_plan = plandispatch.open_plan(plandispatch.PlanCall(
                     planner=self.asked_ahead or self.brain, lang=lang, transcript=transcript,
@@ -347,10 +346,9 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     if ran >= chain_limit:
                         replan = True
                         break
-                    if self._stop_if_requested(rep):
+                    if self._stop_if_requested(rep) or self._outside(rep, snap, action):
                         break
-                    elapsed = time.perf_counter() - t_start
-                    cost = self._known_cost(rep)
+                    elapsed, cost = time.perf_counter() - t_start, self._known_cost(rep)
                     if budget.is_spent(elapsed, cost):
                         rep.note = rep.error = budget.spent_note(elapsed, cost)
                         break
@@ -498,6 +496,8 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     rep.stale_kept += int(checked is not snap)
                     self.generation += int(checked is not snap)     # the rest of the reply names the older numbers
                     action, snap = located(action, snap, checked), checked
+                    if self._outside(rep, snap, action):
+                        break
                     held_result = already_held(action, snap)
                     res = mishaps.ran(held_result or self.ex.run(action, snap, lang, **motion.terms(at_once)))
                     touched = snap.get(action.target) if action.target is not None and snap is not None else None

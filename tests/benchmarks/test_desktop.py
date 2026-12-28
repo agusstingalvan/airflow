@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from hashlib import sha256
 
 import pytest
@@ -13,6 +14,19 @@ RULES = "\n\nKeep this tab open. Do not start the next task. The example mention
 TEMPLATE = Template(len(RULES), sha256(RULES.encode()).hexdigest())
 TASK = "Draw a square on the board."
 PROMPT = TASK + RULES
+DOCUMENT = Binding("window", (0,), "page", "https://realtimeagents.org/arena/run/test")
+TAB = DesktopTab(3, DOCUMENT)
+
+
+class DocumentSession(BoardSession):
+    def __init__(self, line: str | Planner, *, in_web: bool = True, other: bool = False) -> None:
+        super().__init__(line if isinstance(line, Planner) else Planner([line, "done"]))
+        self.other, self.in_web = other, in_web
+
+    def _read_front(self, heard: object) -> Snapshot:
+        snap = super()._read_front(heard)
+        binding = replace(DOCUMENT, page="other") if self.other else DOCUMENT
+        return replace(snap, binding=binding, elements=[replace(e, in_web=self.in_web) for e in snap.elements])
 
 
 def test_a_fixed_suffix_never_authenticates_an_ambiguous_task() -> None:
@@ -26,34 +40,34 @@ def test_a_fixed_suffix_never_authenticates_an_ambiguous_task() -> None:
 
 def test_the_planner_gets_the_whole_launcher_prompt() -> None:
     planner = Planner(["done"])
-    session = BoardSession(planner)
+    session = DocumentSession(planner)
 
-    delegate(session, PROMPT, lambda: True)
+    delegate(session, PROMPT, lambda: True, tab=TAB)
 
     assert planner.turns[0]["transcript"] == PROMPT
 
 
 @pytest.mark.parametrize("line", ['open_url "https://example.com"', "key cmd+l", "key cmd+w", 'open_app "Notes"'])
 def test_a_launcher_task_cannot_request_navigation_or_an_app(line: str) -> None:
-    session = BoardSession(Planner([line]))
+    session = DocumentSession(Planner([line]))
 
-    delegate(session, PROMPT, lambda: True)
+    delegate(session, PROMPT, lambda: True, tab=TAB)
 
     assert not session.ex.ran
 
 
 def test_a_lost_tab_blocks_the_planned_action() -> None:
-    session = BoardSession(Planner(["press #1"]))
+    session = DocumentSession(Planner(["press #1"]))
 
-    delegate(session, PROMPT, lambda: False)
+    delegate(session, PROMPT, lambda: False, tab=TAB)
 
     assert not session.ex.ran
 
 
 def test_a_page_action_is_still_available_in_the_original_tab() -> None:
-    session = BoardSession(Planner(["press #1", "done"]))
+    session = DocumentSession(Planner(["press #1", "done"]))
 
-    delegate(session, PROMPT, lambda: True)
+    delegate(session, PROMPT, lambda: True, tab=TAB)
 
     assert session.ex.ran == ["press #1"]
 
@@ -68,9 +82,9 @@ def test_another_origin_cannot_receive_the_simulation_instructions(url: str) -> 
 
 def test_losing_the_tab_stops_the_episode_before_the_next_planner_turn() -> None:
     planner = Planner(["press #1", "done"])
-    session = BoardSession(planner)
+    session = DocumentSession(planner)
 
-    report = delegate(session, PROMPT, lambda: False)
+    report = delegate(session, PROMPT, lambda: False, tab=TAB)
 
     assert report.stopped and not planner.turns
     assert not session.ex.stop.is_set()

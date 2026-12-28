@@ -30,6 +30,8 @@ PAGE_KEYS = frozenset({"up", "down", "left", "right", "space", "return", "enter"
 ORIGINS = frozenset({"realtimeagents.org", "www.realtimeagents.org"})
 HALT = "Airflow desktop task stopped"
 TAB_CHECK_SECONDS = 0.15
+MAX_FOCUS_DEPTH = 64
+NO_CONTROL = frozenset({"look", "long", "answer", "done", "wait"})
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,39 @@ class DesktopTab:
         front = target.actual_front(reader)
         return bool(front and front.get("pid") == self.pid and self.binding.matches(accessibility, self.pid))
 
+    def allows(self, snapshot: Snapshot, action: Action, reader: object) -> bool:
+        """Require verified web controls, or page focus for a key or directional scroll."""
+        if action.finds_itself or action.dx is not None or action.dy is not None:
+            return False
+        if action.target is None:
+            if action.verb in ("key", "scroll"):
+                return self._has_focus(reader)
+            return action.verb in NO_CONTROL
+
+        for number in (action.target, action.target2):
+            if number is None:
+                continue
+            control = snapshot.get(number)
+            if not control or not control.in_web or control.secure or control.leaves or control.seen:
+                return False
+
+        return True
+
+    def _has_focus(self, reader: object) -> bool:
+        try:
+            ax = reader.ax
+            focused = ax.attr_raw(ax.app_element(self.pid), "AXFocusedUIElement")
+            for _ in range(MAX_FOCUS_DEPTH):
+                if focused is None or focused == self.binding.window:
+                    return False
+                if focused == self.binding.page:
+                    return True
+                focused = ax.attr_raw(focused, "AXParent")
+        except (AttributeError, LookupError, RuntimeError, TypeError, ValueError, OSError):
+            return False
+
+        return False
+
 
 def trace_action(message: str) -> None:
     """Write only the time, status and verb before the launcher can end the process."""
@@ -90,7 +125,7 @@ def trace_action(message: str) -> None:
         print(f"{time.time():.3f} {parts[0]} {parts[1]}", flush=True)
 
 
-def delegate(session: Session, prompt: str, current: Callable[[], bool]) -> Report:
+def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab: DesktopTab) -> Report:
     """Use Airflow's task session with unchanged instructions and the usual time and cost limits."""
     lost, next_check = False, 0.0
 
@@ -102,12 +137,18 @@ def delegate(session: Session, prompt: str, current: Callable[[], bool]) -> Repo
             next_check = time.monotonic() + TAB_CHECK_SECONDS
         return lost
 
+    def within(snapshot: Snapshot, action: Action | None) -> bool:
+        nonlocal lost
+        if DesktopTab.from_snapshot(snapshot) != tab or cancelled(force=True):
+            lost = True
+            return False
+        return action is None or tab.allows(snapshot, action, session.reader)
+
     def permit(action: Action) -> bool:
-        allowed = action.verb in PAGE_ACTIONS or (action.verb == "key" and action.text in PAGE_KEYS)
-        return allowed and not cancelled(force=True)
+        return action.verb in PAGE_ACTIONS or (action.verb == "key" and action.text in PAGE_KEYS)
 
     turns = AutomaticTurns(int(config().get("task_rounds", DEFAULT_TASK_ROUNDS)))
-    with untrusted(), session.ex.stop.cancel_when(cancelled):
+    with untrusted(), session.ex.stop.cancel_when(cancelled), session.restricted_to(within):
         return session.handle(prompt, "en", max_rounds=turns, forbid=VERBS, permit=permit)
 
 
@@ -130,7 +171,7 @@ class DesktopCommand(CommandLine):
             return 2
 
         live.cloud.log = trace_action
-        report = delegate(live.cloud, self.arguments.text, lambda: tab.current(reader, reader.ax))
+        report = delegate(live.cloud, self.arguments.text, lambda: tab.current(reader, reader.ax), tab=tab)
         if report.stopped or live.ex.stop.is_set():
             print(HALT, file=sys.stderr)
             return 130
