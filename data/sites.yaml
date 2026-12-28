@@ -702,7 +702,7 @@
 - id: "bbc"
   url: "https://www.bbc.com"
   names: {es: ["bbc"], en: ["bbc"]}
-  other_hosts: ["bbc.co.uk"]
+  other_hosts: ["bbc.co.uk", "www.bbc.co.uk"]
   search: "https://www.bbc.co.uk/search?q={q}"
   search_style: "plus"
 

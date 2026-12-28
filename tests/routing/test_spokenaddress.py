@@ -24,6 +24,7 @@ def test_a_site_with_another_address_waits_for_the_rest_of_what_is_being_said() 
 @pytest.mark.parametrize(("code", "text"), [
     ("en", "go to bbc"), ("en", "go to bbc dot co"), ("en", "go to bbc.co"),
     ("es", "abrí bbc"), ("es", "abrí bbc punto co"), ("es", "abrí bbc.co"),
+    ("en", "go to www dot bbc dot co"), ("es", "abrí www.bbc.co"),
 ])
 def test_a_pause_inside_an_alternative_host_keeps_waiting(code: str, text: str, quiet_ms: int) -> None:
     step, = _router().parse(text, code, final=False, quiet_ms=quiet_ms)
