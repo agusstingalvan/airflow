@@ -37,10 +37,11 @@ class Coverage:
 class Report:
     languages: tuple[Coverage, ...]
     unused_shared: tuple[str, ...]
+    invalid_packs: tuple[str, ...] = ()
 
     def has_failures(self) -> bool:
-        """Whether a required block is missing, a block is undeclared or no pack carries a shared one."""
-        return bool(self.unused_shared) or any(
+        """Whether any pack is invalid or violates the block declaration."""
+        return bool(self.invalid_packs or self.unused_shared) or any(
             language.missing["required"] or language.undeclared for language in self.languages
         )
 
@@ -62,10 +63,12 @@ def read_bundled_codes(declaration: Declaration) -> dict[str, frozenset[str]]:
     """The language codes each bundled data file carries, keyed by file path."""
     files = {path for path in declaration.required.values() if path}
 
-    return {
-        path: frozenset(yaml.safe_load(Path(lang.ROOT, path).read_text(encoding="utf-8")))
-        for path in files
-    }
+    bundled = {}
+    for path in files:
+        entries = yaml.safe_load(Path(lang.ROOT, path).read_text(encoding="utf-8")) or {}
+        bundled[path] = frozenset(code for code, value in entries.items() if value is not None)
+
+    return bundled
 
 
 def measure(
@@ -75,7 +78,9 @@ def measure(
 ) -> Report:
     """Compare every pack with the declaration."""
     languages = tuple(_cover(code, document, declaration, bundled) for code, document in documents.items())
-    carried_anywhere = {block for document in documents.values() for block in document}
+    carried_anywhere = {
+        block for document in documents.values() for block, value in document.items() if value is not None
+    }
     unused_shared = tuple(sorted(declaration.shared - carried_anywhere))
 
     return Report(languages, unused_shared)
@@ -110,8 +115,9 @@ def _is_carried(
     declaration: Declaration,
     bundled: Mapping[str, frozenset[str]],
 ) -> bool:
-    if name in document:
+    if document.get(name) is not None:
         return True
+
     path = declaration.required.get(name)
 
     return bool(path) and code in bundled[path]
@@ -119,11 +125,13 @@ def _is_carried(
 
 def describe(report: Report) -> list[str]:
     """Format the coverage of every language and every failure for the terminal."""
-    lines: list[str] = []
+    lines = list(report.invalid_packs)
     for language in report.languages:
         counts = ", ".join(f"{kind} {language.carried[kind]}/{language.totals[kind]}" for kind in KINDS)
         lines.append(f"{language.code}: {counts}")
-        lines.extend(f"  missing {kind}: {', '.join(language.missing[kind])}" for kind in KINDS if language.missing[kind])
+        lines.extend(
+            f"  missing {kind}: {', '.join(language.missing[kind])}" for kind in KINDS if language.missing[kind]
+        )
         if language.undeclared:
             lines.append(f"  undeclared (add to {DECLARATION_PATH.name}): {', '.join(language.undeclared)}")
     if report.unused_shared:
@@ -135,9 +143,26 @@ def describe(report: Report) -> list[str]:
 def check_installed_packs() -> Report:
     """Measure every pack in data/lang against the declaration."""
     declaration = read_declaration()
-    documents = {code: lang.document(code) for code in lang.available()}
 
-    return measure(declaration, documents, read_bundled_codes(declaration))
+    documents = {}
+    invalid = []
+    for path in sorted(Path(lang.LANG_DIR).glob("*.yaml")):
+        try:
+            documents[path.stem] = lang.document(path.stem)
+
+        except (yaml.YAMLError, UnicodeDecodeError):
+            invalid.append(f"{path.name}: invalid YAML or UTF-8 encoding")
+
+        except ValueError:
+            invalid.append(f"{path.name}: expected a mapping with code: {path.stem}")
+
+        except (KeyError, OSError) as error:
+            invalid.append(f"{path.name}: {error}")
+
+    ordered = sorted(documents.items(), key=lambda item: not item[1].get("routing_fallback"))
+    report = measure(declaration, dict(ordered), read_bundled_codes(declaration))
+
+    return Report(report.languages, report.unused_shared, tuple(invalid))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -147,7 +172,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Command line arguments, defaulting to sys.argv.
 
     Returns:
-        1 when a required block is missing, a block is undeclared or a shared block is carried by no pack.
+        1 for invalid packs, missing required blocks, undeclared blocks or unused shared blocks.
     """
     argparse.ArgumentParser(
         prog="python -m tools.checks.languages",

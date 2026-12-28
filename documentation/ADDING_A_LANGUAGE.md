@@ -57,8 +57,10 @@ Adding a language requires no code changes: it is a set of data files plus train
    - On a rented GPU, `training/remote/` trains the selector with PyTorch (see
      [training/remote/README.md](../training/remote/README.md)), and
      `python -m training.remote.to_mlx` merges and converts the adapter back on the Mac.
-6. **Check.** Run `.venv/bin/python -m tools.checks.languages`: it prints, for every pack, how many
-   required, shared and optional blocks it carries and which are missing, and fails when a
-   required block is missing or a block is not declared in `data/languageblocks.yaml`. A new
+6. **Check.** Run `.venv/bin/python -m tools.checks.languages` to see coverage and missing
+   blocks for each pack. A YAML `null` counts as missing. Invalid packs, including those whose
+   `code` is missing or differs from the filename, are reported without skipping other packs.
+   The check fails for invalid packs, missing required blocks, shared blocks absent from every
+   pack or blocks not declared in `data/languageblocks.yaml`. A new
    block goes in that file in the same change. Then run `.venv/bin/python -m pytest -q` and
    `.venv/bin/python -m benchmark.run --lang <code>`.

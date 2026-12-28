@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -80,3 +83,58 @@ def test_the_command_exits_clean_on_the_shipped_packs(capsys: pytest.CaptureFixt
 
     assert exit_code == 0
     assert "en: required" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", [False, 0, {}])
+def test_a_false_or_empty_value_still_counts_as_present(value: object) -> None:
+    report = _measure({"fr": {"code": "fr", "scroll": value, "refusals": []}})
+
+    assert not report.has_failures()
+
+
+def test_a_null_shared_block_does_not_cover_other_languages() -> None:
+    report = _measure({"en": {"code": "en", "refusals": None}})
+
+    assert report.unused_shared == ("refusals",)
+    assert report.has_failures()
+
+
+def _run_checker(root: Path, pack: str) -> subprocess.CompletedProcess[str]:
+    source = Path(__file__).resolve().parents[2]
+    for module in ("runtime/__init__.py", "runtime/lang.py", "tools/checks/languages.py"):
+        (root / module).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / module, root / module)
+
+    packs = root / "data" / "lang"
+    packs.mkdir(parents=True)
+    declaration = (
+        "required: {code: {}, confirm: {}, scroll: {bundled_in: data/scroll.yaml}}\n"
+        "shared: []\noptional: []\n"
+    )
+    (root / "data/languageblocks.yaml").write_text(declaration, encoding="utf-8")
+    (root / "data/scroll.yaml").write_text("es: null\nfr: {}\n", encoding="utf-8")
+    (packs / "es.yaml").write_text(pack, encoding="utf-8")
+    (packs / "fr.yaml").write_text("code: fr\nconfirm: {}\n", encoding="utf-8")
+
+    return subprocess.run(
+        [sys.executable, "-m", "tools.checks.languages"], cwd=root, text=True, capture_output=True, check=False
+    )
+
+
+@pytest.mark.parametrize(
+    ("pack", "diagnostic"),
+    [
+        ("code: es\nconfirm: null\nscroll: {}\n", "missing required: confirm"),
+        ("code: es\nconfirm: {}\n", "missing required: scroll"),
+        ("confirm: {}\nscroll: {}\n", "es.yaml: expected a mapping with code: es"),
+        ("code: fr\nconfirm: {}\n", "es.yaml: expected a mapping with code: es"),
+        ("code: [\n", "es.yaml: invalid YAML"),
+    ],
+)
+def test_the_command_reports_a_broken_pack_and_continues(tmp_path: Path, pack: str, diagnostic: str) -> None:
+    result = _run_checker(tmp_path, pack)
+
+    assert result.returncode == 1
+    assert result.stderr == ""
+    assert diagnostic in result.stdout
+    assert "fr: required 3/3" in result.stdout
