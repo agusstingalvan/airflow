@@ -272,7 +272,7 @@ warnings:
   capture: "Ich kann den Bildschirm nicht sehen: prüfe die Berechtigung für Bildschirmaufnahme in den Systemeinstellungen. macOS bindet die Berechtigung an diese App, also braucht eine neu gebaute App sie erneut."
   no_judge: "I have no model to tell whether you are talking to me, so only the commands the rules recognize will run."
 commands:
-  skipped: [der, die, das, den, dem, des, zu, zum, zur, mein, meine, meinen]
+  skipped: [der, die, das, den, dem, des, zum, zur, mein, meine, meinen]
   courtesy: [bitte, "kannst du", "könntest du", "kannst du bitte", "könntest du bitte", "könnten sie", "können sie",
              "ich möchte", "ich will", "ich brauche", jetzt, dann, also, mal, "mach mal"]
   endings: [bitte, jetzt, mal, danke, "sofort", "kurz", "einmal", "für mich", "wenn du kannst"]
@@ -299,10 +299,10 @@ commands:
       - "[<this>] <tab> (<close>|zumachen)"
       - "mach [<this>] <tab> zu"
     tab_next:
-      - "[<go>] (nächsten|nächster|nächste) <tab> [<go>]"
+      - "[<go>] [zu] (nächsten|nächster|nächste) <tab> [<go>]"
       - "[<go>] <tab> rechts [<go>]"
     tab_previous:
-      - "[<go>] [zurück] (vorherigen|vorheriger|vorherige|vorigen|voriger) <tab> [<go>]"
+      - "[<go>] [zurück] [zu] (vorherigen|vorheriger|vorherige|vorigen|voriger) <tab> [<go>]"
       - "[<go>] [zurück] <tab> links [<go>]"
     tab_reopen:
       - "<reopen> [wieder] [zuletzt] geschlossenen <tab> [wieder]"

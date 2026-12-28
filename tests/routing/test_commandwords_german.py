@@ -55,6 +55,7 @@ def _lines(text: str, site: str | None = None) -> list[tuple[str, ...]]:
     ("mach das rückgängig", ("key cmd+z",)),
     ("letzte Aktion rückgängig machen", ("key cmd+z",)),
     ("stelle die letzte Änderung wieder her", ("key cmd+shift+z",)),
+    ("wechsle zu der nächsten Registerkarte", ("tab next",)),
 ])
 def test_an_everyday_command_is_known_with_the_courtesy_around_it(text: str, lines: tuple[str, ...]) -> None:
     assert _lines(text) == [lines]
@@ -68,6 +69,14 @@ def test_a_command_with_anything_more_or_less_is_left_to_a_model(text: str) -> N
     assert all(step.status == BRAIN and not step.recipe for step in _steps(text))
 
 
+@pytest.mark.parametrize("text", [
+    "mach den Tab", "mach diesen Tab", "mach den Tab nicht zu", "nicht einfügen", "hör auf zu kopieren",
+])
+def test_the_rules_reject_incomplete_or_unwanted_commands(text: str) -> None:
+    assert _lines(text, PAGE) == [()]
+    assert all(not step.is_early for step in _steps(text, PAGE, final=False, quiet_ms=240))
+
+
 def test_a_command_of_the_page_is_known_only_with_a_page_in_front() -> None:
     assert _lines("öffne den zuletzt geschlossenen Tab wieder", PAGE) == [("key cmd+shift+t",)]
     assert _lines("geschlossenen Tab wiederherstellen", PAGE) == [("key cmd+shift+t",)]
@@ -78,6 +87,7 @@ def test_a_command_of_the_page_is_known_only_with_a_page_in_front() -> None:
 
 
 def test_words_that_scroll_or_stop_are_not_taken_for_a_command() -> None:
+    assert hush.is_stop_phrase("stopp") and _lines("stopp") == [()]
     assert _lines("seite runter") == [("scroll down",)] and _lines("ganz nach oben") == [("scroll top",)]
     assert hush.is_stop_phrase("abbrechen") and _lines("abbrechen") == [()]
     assert _lines("wiederhole das") == [()]
