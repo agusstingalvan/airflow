@@ -142,19 +142,29 @@ class StaticText:
         self.document = document
         self.labels: list[str] = []
         self.rows: list[tuple[str, str]] = []
+        self.duplicate_row_names: set[str] = set()
+        self._row_names: set[str] = set()
         self.whole: dict[str, None] = {}      # every text in full, also past what a planner is shown
         self.excluded: set[int] = set()
         self.out_of_view: dict[str, None] = {}
         self._positions: dict[str, int] = {}
 
     def add_row(self, node: dict, secure: frozenset[str]) -> None:
-        """Keep two adjacent static cells only when their row is complete and visible."""
+        """Count visible names even in rows that cannot supply a status."""
         children = node.get("children") or ()
-        if len(children) != 2 or node.get("children_dropped"):
+        if not children or not _visible_node(node, secure):
             return
 
-        name, status = (_visible_cell(child, secure) for child in children)
-        if name and status:
+        name = _visible_cell(children[0], secure)
+        if not name:
+            return
+
+        folded = name.casefold()
+        if folded in self._row_names:
+            self.duplicate_row_names.add(folded)
+        self._row_names.add(folded)
+
+        if len(children) == 2 and (status := _visible_cell(children[1], secure)):
             self.rows.append((name, status))
 
     def pass_by(self, node: dict, protected: bool) -> None:

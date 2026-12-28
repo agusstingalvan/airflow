@@ -186,3 +186,20 @@ def test_a_temporary_switch_during_settling_ends_the_wait() -> None:
 
     assert outcome is not None and outcome.ending is Ending.LOST
     assert next(reads) is before
+
+
+@pytest.mark.parametrize("role", ["AXRow", "AXListItem"])
+@pytest.mark.parametrize("mode", ["enabled", "gone"])
+def test_a_row_named_by_its_children_can_become_enabled_or_disappear(role: str, mode: str) -> None:
+    def changed(now: float, snapshot: Snapshot) -> Snapshot:
+        if mode == "gone" and now >= CUE_AT:
+            return snapshot
+
+        row = Element(12, role, "row", " | ".join(PENDING), child_derived=True, enabled=mode == "gone" or now >= CUE_AT)
+        return replace(snapshot, elements=[*snapshot.elements, row], texts=list(PENDING))
+
+    page = Page(lambda now, ran: "", f'wait {mode} "Station Blue" "Pending"\npress #1', changed=changed)
+    page.ask("When the row changes, press the button")
+
+    assert page.ex.ran == ["press #1"]
+    assert 0 <= page.ran_at[0] - CUE_AT <= MOST_SECONDS_TO_ACT

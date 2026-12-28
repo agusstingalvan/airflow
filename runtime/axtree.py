@@ -221,6 +221,7 @@ def capture(reader, app: dict | None = None, menus: bool = True, max_nodes: int 
                     excluded_texts=frozenset(window.static.excluded), whole_texts=tuple(window.static.whole),
                     texts_out_of_view=tuple(window.static.out_of_view), taken=time.time(),
                     status_rows=tuple(window.static.rows),
+                    duplicate_row_names=frozenset(window.static.duplicate_row_names),
                     dialog=window.dialog, context_menu=bool(context), scope=on_top,
                     placed=() if window.surface else placed.marks(info.get("tree") or {}, secure_roles()),
                     binding=Binding.capture(info.get("tree") or {}, getattr(reader, "ax", None)),

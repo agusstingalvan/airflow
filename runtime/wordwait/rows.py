@@ -5,6 +5,11 @@ from ..snapshot import Snapshot
 INCOMPLETE = ("error", "truncated", "unread", "failed", "depth_capped", "children_dropped")
 
 
+def has_row(snapshot: Snapshot, name: str) -> bool:
+    """Keep ambiguous names on the row path even when no status could be read."""
+    return name in snapshot.duplicate_row_names or any(label.casefold() == name for label, _ in snapshot.status_rows)
+
+
 def changed_status(before: Snapshot, now: Snapshot, expected: tuple[str, str]) -> str | None:
     """Require a unique, unchanged name and an exact new status in the same visible row."""
     name, status = expected
@@ -24,7 +29,7 @@ def _status(snapshot: Snapshot, name: str) -> str | None:
         return None
 
     window = snapshot.stats.get("window") or {}
-    if any(window.get(key) for key in INCOMPLETE):
+    if name in snapshot.duplicate_row_names or any(window.get(key) for key in INCOMPLETE):
         return None
 
     matches = [state for label, state in snapshot.status_rows if label.casefold() == name]

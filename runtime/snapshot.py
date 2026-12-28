@@ -198,9 +198,8 @@ class Projection:
 
 
 def private_line(element: Element) -> str:
-    """One element line with no user content: links, buttons, rows and cells keep the id, kind and
-    state flags a brain needs to pick them, but drop their text because that text can be a note
-    title, a file name, a mail subject or a project name."""
+    """Keep the id, kind and state flags a planner needs to pick an element.
+    Withhold labels that can be note titles, file names, mail subjects or project names."""
     line = f"#{element.id} {element.kind}"
     if element.shortcut:
         line += f" {quote_field(element.shortcut)}"
@@ -237,6 +236,7 @@ class Snapshot:
     whole_texts: tuple[str, ...] = field(default=(), repr=False)      # every text in full, for a wait on this Mac
     texts_out_of_view: tuple[str, ...] = field(default=(), repr=False)     # of a page, where it is scrolled away
     status_rows: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    duplicate_row_names: frozenset[str] = field(default_factory=frozenset, repr=False)
 
     @property
     def is_windowless(self) -> bool:

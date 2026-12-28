@@ -18,9 +18,9 @@ class Said:
     rows: frozenset[str] = frozenset()
 
     @classmethod
-    def by(cls, snapshot: Snapshot) -> Said:
+    def by(cls, snapshot: Snapshot, mode: Mode) -> Said:
         """What one read of the window says. What a field holds is no text of it."""
-        shown = [element for element in snapshot.elements if _is_shown(element)]
+        shown = [element for element in snapshot.elements if _is_shown(element, mode)]
 
         return cls(frozenset((*(snapshot.whole_texts or snapshot.texts), *(element.label for element in shown))) - {""},
                    frozenset(element.label for element in shown if element.enabled) - {""},
@@ -56,7 +56,7 @@ def _of_one_kind(changed: list[tuple[str, str]], *, is_new: bool) -> list[str]:
     return [text for change, text in changed if (change == APPEARED) is is_new]
 
 
-def _is_shown(element: Element) -> bool:
-    if element.role in ("AXRow", "AXListItem") and element.child_derived:
+def _is_shown(element: Element, mode: Mode) -> bool:
+    if mode is Mode.WORDS and element.child_derived and element.role in ("AXRow", "AXListItem"):
         return False
     return not (element.offscreen or element.secure or element.seen or element.kind == MENU_KIND)

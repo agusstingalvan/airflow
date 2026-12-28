@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import MOST_READS_TO_SETTLE, READS_THAT_CONFIRM, SECONDS_BETWEEN_READS, SECONDS_GONE, STEP_IN_SECONDS
-from .rows import changed_status
+from .rows import changed_status, has_row
 from .said import Said, are_new
 
 if TYPE_CHECKING:
@@ -53,7 +53,7 @@ class WordTrap:
             if not is_same_window(before, settled):
                 return Outcome(Ending.LOST)
             before = settled
-        self._before, self._said_before = before, Said.by(before)
+        self._before, self._said_before = before, Said.by(before, self.mode)
         self._had_words = self._said_before.with_words(self.words, self.mode)
         is_already = not self._had_words if self.mode is Mode.GONE else bool(self._had_words)
         if not self.words or is_already and not is_known:
@@ -85,7 +85,7 @@ class WordTrap:
             if self.pace.stopped():
                 break
             before = self._read_once() or earlier
-            if not is_same_window(earlier, before) or Said.by(before) == Said.by(earlier):
+            if not is_same_window(earlier, before) or Said.by(before, self.mode) == Said.by(earlier, self.mode):
                 break
 
         return before
@@ -109,12 +109,12 @@ class WordTrap:
             return Outcome(Ending.LOST)
 
         row = self.words.row if self.mode is Mode.WORDS else None
-        if row and any(name.casefold() == row[0] for snap in (self._before, now) for name, _ in snap.status_rows):
+        if row and (has_row(self._before, row[0]) or has_row(now, row[0])):
             if matched := changed_status(self._before, now, row):
                 return Outcome(Ending.CAME, (matched,), now)
-            return self._other_news(Said.by(now))
+            return self._other_news(Said.by(now, self.mode))
 
-        said = Said.by(now)
+        said = Said.by(now, self.mode)
         came = self._came(said)
         if came is not None:
             return Outcome(Ending.CAME, tuple(came), now)
