@@ -12,7 +12,7 @@ import { Nav } from "@/components/Nav";
 import { Painted } from "@/components/Painted";
 import { BENCH_WORDS } from "@/lib/benchwords";
 import { COPY, type Lang } from "@/lib/copy";
-import { NUMBERS_URL } from "@/lib/links";
+import { NUMBERS_URL, REALTIME_BENCH_URL } from "@/lib/links";
 import { WORDS } from "@/lib/words";
 
 const LOCALES: Record<Lang, string> = { en: "en-US", es: "es-AR" };
@@ -69,7 +69,9 @@ export function Benchmarks({ lang }: { lang: Lang }) {
             ))}
           </dl>
           <h2 id="live-title">{words.live.title}</h2>
-          <p className="talk-body">{words.live.body}</p>
+          <p className="talk-body">
+            <a href={REALTIME_BENCH_URL}>Realtime-Bench</a> · {words.live.body}
+          </p>
           <div className="sheet-of-paper" data-build="place" data-label={site.build.diagram}><Matrix words={words.matrix} lang={lang} /></div>
           <details className="fine">
             <summary>{words.live.short} <b>{words.live.how}</b></summary>
