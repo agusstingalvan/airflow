@@ -12,9 +12,9 @@ from PIL import Image
 from benchmark.desktop import delegate
 from benchmark.realtimebench.export import export
 from benchmark.realtimebench.frames import page_frame
-from benchmark.realtimebench.freeze import MODELS, validate_policy
+from benchmark.realtimebench.freeze import MODELS, describe, validate_policy
 from benchmark.realtimebench.record import MAX_PENDING, Recorder
-from runtime import axtree, look
+from runtime import axtree, look, picturebudget, preferences
 from runtime.actions import Action
 from runtime.binding import Binding
 from runtime.clickmark import PictureGeometry
@@ -203,3 +203,13 @@ def test_retina_capture_from_an_offscreen_window_reaches_the_archive(tmp_path: P
 
     with Image.open(recorder.folder / "000001.jpg") as image:
         assert image.size == (600, 300)
+
+
+def test_freeze_uses_the_active_picture_policy_and_only_hashes_preferences() -> None:
+    policy = Policy(primary="key", profile="precise", limit_cents=12345)
+    frozen = describe("revision", preferences.current(), policy)
+
+    assert frozen["strict"] == picturebudget.strict()
+    assert frozen["models"] == MODELS
+    assert "limit_cents" not in json.dumps(frozen)
+    assert frozen != describe("revision", preferences.current(), replace(policy, limit_cents=1))

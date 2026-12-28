@@ -9,7 +9,7 @@ from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
-from runtime import cloud, environment, ground, look, preferences, support
+from runtime import cloud, environment, ground, look, picturebudget, preferences, support
 from runtime.intelligence.policy import Policy, read_policy, recommended
 from runtime.pictureencoding import Picture
 
@@ -51,13 +51,18 @@ def configuration(launcher: Path) -> dict[str, object]:
 
     folder = Path(support.APPLICATION_SUPPORT).expanduser() / support.FOLDER_NAME
     policy = read_policy(folder / "intelligence.json")
+    return describe(revision(), saved, policy)
+
+
+def describe(commit: str, saved: preferences.Preferences, policy: Policy) -> dict[str, object]:
+    """Bind the exact code, model selection and rendering policy to a private fingerprint."""
     validate_policy(policy)
     settings = json.dumps([asdict(saved), asdict(policy)], sort_keys=True).encode()
     return {
-        "revision": revision(), "launcher_sha256": LAUNCHER_SHA, "agent_sha256": sha256(AGENT.read_bytes()).hexdigest(),
+        "revision": commit, "launcher_sha256": LAUNCHER_SHA, "agent_sha256": sha256(AGENT.read_bytes()).hexdigest(),
         "python": platform.python_version(), "macos": platform.mac_ver()[0], "machine": platform.machine(),
         "models": MODELS, "profile": policy.profile, "settings_sha256": sha256(settings).hexdigest(),
-        "language": "en", "confirmation": "deny", "strict": look.strict(),
+        "language": "en", "confirmation": "deny", "strict": picturebudget.strict(),
     }
 
 
