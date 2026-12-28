@@ -10,7 +10,7 @@ import numpy as np
 from .base import SR, Backend
 from .bias import BiasedJoint, HotList, apply_hotword_bias, hot_words_for, prepare_hot_list
 from .local import is_complete_model_folder, is_hugging_face_offline, resolve_model_source
-from .parakeet_stream import _EmptyDecode, _ScreenStream, _Stream as _Stream
+from .parakeet_stream import DecodeResult, _EmptyDecode, _ScreenStream, _Stream as _Stream
 from .quantize import quantize_model as _quantize_model
 from .langid import preferred
 from .scripts import VoiceProfile, apply_script_mask, voice_profile
@@ -104,14 +104,14 @@ class ParakeetRedecode(Backend):
 
         return prepare_hot_list(words, index.surfaces, self._bonus, index)
 
-    def decode(self, audio: np.ndarray, screen: HotList | None = None) -> object:
+    def decode(self, audio: np.ndarray, screen: HotList | None = None) -> DecodeResult:
         """Decode the audio so far; a completely zero window has no words."""
         if _is_digital_silence(audio):
             return _EmptyDecode()
 
         return self._decode_with_model(audio, screen)
 
-    def _decode_with_model(self, audio: np.ndarray, screen: HotList | None = None) -> object:
+    def _decode_with_model(self, audio: np.ndarray, screen: HotList | None = None) -> DecodeResult:
         with self._lock:
             model, bias = self._ensure_locked()
         if bias is None:
@@ -120,7 +120,7 @@ class ParakeetRedecode(Backend):
         with bias.use_screen(screen):
             return self._generate(model, audio)
 
-    def _generate(self, model: object, audio: np.ndarray) -> object:
+    def _generate(self, model: object, audio: np.ndarray) -> DecodeResult:
         mel = self.get_logmel(self.mx.array(audio), model.preprocessor_config)
         if isinstance(getattr(model, "joint", None), BiasedJoint) and getattr(model, "max_symbols", None):
             from parakeet_mlx.parakeet import ParakeetTDT

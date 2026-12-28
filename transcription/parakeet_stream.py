@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
@@ -14,13 +15,31 @@ if TYPE_CHECKING:
     from .parakeet import ParakeetRedecode
 
 
+class _Token(Protocol):
+    @property
+    def text(self) -> str: ...
+
+
+class _Sentence(Protocol):
+    @property
+    def tokens(self) -> Sequence[_Token]: ...
+
+
+class DecodeResult(Protocol):
+    @property
+    def text(self) -> str: ...
+
+    @property
+    def sentences(self) -> Sequence[_Sentence]: ...
+
+
 @dataclass
 class _EmptyDecode:
     text: str = ""
-    sentences: list = field(default_factory=list)
+    sentences: list[_Sentence] = field(default_factory=list)
 
     @property
-    def tokens(self) -> list:
+    def tokens(self) -> list[_Token]:
         """No tokens are heard in digital silence."""
         return []
 
@@ -116,7 +135,7 @@ class _Stream:
             self.last.token_floor = min((_confidence(score) for score in confidences), default=0.0)
         return self.last
 
-    def _timed_words(self, decoded) -> list[list]:
+    def _timed_words(self, decoded: DecodeResult) -> list[list]:
         """[word, confidence, start sample, end sample, timed] for each word, samples from stream start."""
         words: list = []
         last_end_missing = False
@@ -148,14 +167,14 @@ class _Stream:
         """The absolute sample of a time the decoder gives in seconds of the current buffer."""
         return int(round(self.start + (0.0 if seconds is None else seconds) * SR))
 
-    def _decode_audio(self):
+    def _decode_audio(self) -> DecodeResult:
         return self.b.decode(self.audio)
 
 
 class _ScreenStream(_Stream):
     def __init__(self, b: ParakeetRedecode, should_suppress_stationary_noise: bool = False):
         super().__init__(b)
-        self._preview: tuple[int, object] | None = None
+        self._preview: tuple[int, DecodeResult] | None = None
         self.screen: HotList | None = None
         self.should_suppress_stationary_noise = should_suppress_stationary_noise
 
@@ -199,7 +218,7 @@ class _ScreenStream(_Stream):
             self._preview = None
             self.screen = None
 
-    def _decode_audio(self):
+    def _decode_audio(self) -> DecodeResult:
         if self._preview and self._preview[0] == self.total:
             return self._preview[1]
 
