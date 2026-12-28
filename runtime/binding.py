@@ -19,6 +19,7 @@ class Node(TypedDict, total=False):
     every_child: Sequence[object] | None
     offscreen: bool
     in_web: bool
+    frame: list[float]
 
 
 class Accessibility(Protocol):
@@ -38,6 +39,7 @@ class Binding:
     _url_is_valid: bool = field(default=True, repr=False)
     file: str = field(default="", compare=False, repr=False)     # what the window shows, when it is a file: "~/a.png"
     multiple_pages: bool = field(default=False, compare=False, repr=False)
+    page_frame: tuple[float, ...] = field(default=(), compare=False, repr=False)
 
     @classmethod
     def capture(cls, tree: Node, accessibility: Accessibility | None = None) -> Binding | None:
@@ -79,7 +81,9 @@ class Binding:
         if not isinstance(url, str):
             return cls(window, path, node["_ax"], _url_is_valid=False)
 
-        return cls(window, path, node["_ax"], url)
+        frame = node.get("frame")
+        bounds = tuple(frame) if isinstance(frame, (tuple, list)) else ()
+        return cls(window, path, node["_ax"], url, page_frame=bounds)
 
     def matches(self, accessibility: Accessibility, pid: int) -> bool:
         """Verify the active window and document, including duplicate tabs with equal URLs."""

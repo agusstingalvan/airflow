@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from . import axtree, busycontrol, fast, savedialog
 from .desktopstate.guard import StructuralGuard, record_revision
@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from .actions import Action
     from .answerrequest import AnswerRequest
     from .conversation import Conversation
+    from .pictureencoding import Picture
+    from .result import Result
     from .plandispatch import Planner
     from .revision import Revision, Ticket
     from .screencache import ScreenCache, Watch
@@ -36,7 +38,14 @@ def _is_whole(snapshot: axtree.Snapshot) -> bool:
     return snapshot.binding is not None and not snapshot.context_menu and not is_cut
 
 
+class TurnObserver(Protocol):
+    def observe(self, snapshot: axtree.Snapshot, picture: Picture | None) -> bool: ...
+
+    def dispatched(self, action: Action, outcome: Result, snapshot: axtree.Snapshot) -> None: ...
+
+
 class SessionFront:
+    observer: TurnObserver | None = None
     reader: object
     brain: object
     watches: ScreenCache | None
@@ -50,15 +59,16 @@ class SessionFront:
     _boundary: Callable[[axtree.Snapshot, Action | None], bool] | None = None
 
     @contextmanager
-    def restricted_to(self, boundary: Callable[[axtree.Snapshot, Action | None], bool]) -> Iterator[None]:
+    def restricted_to(self, boundary: Callable[[axtree.Snapshot, Action | None], bool],
+                      observer: TurnObserver | None = None) -> Iterator[None]:
         """Apply a document policy through every turn and any recovery attempt."""
         if self._boundary is not None:
             raise RuntimeError("This session already has a document policy")
-        self._boundary = boundary
+        self._boundary, self.observer = boundary, observer
         try:
             yield
         finally:
-            self._boundary = None
+            self._boundary, self.observer = None, None
 
     def _outside(self, report: Report, snapshot: axtree.Snapshot, action: Action | None = None) -> bool:
         if self._boundary is None or self._boundary(snapshot, action):

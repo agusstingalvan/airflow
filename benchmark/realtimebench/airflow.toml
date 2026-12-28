@@ -4,6 +4,7 @@ command = ["python", "-P", "-u", "-m", "benchmark.desktop", "{prompt}"]
 stopped_by_user = "Airflow desktop task stopped"
 
 [env]
+AIRFLOW_EVIDENCE = "1"
 AIRFLOW_LOG = "timings"
 AIRFLOW_LOGS = "{run_dir}/logs"
 AIRFLOW_WORLD_FILE = "{run_dir}/world.yaml"
