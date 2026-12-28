@@ -18,10 +18,11 @@ holdout. Synthetic offline vision and picture checks are in [VISION.md](VISION.m
 
 ## Fifteen live tasks
 
-A public benchmark has 15 tasks where the screen goes on while the agent thinks: 10 web pages and 5
-games. We ran it on one MacBook Pro with an M3 Pro, on 22 December 2026 between 21:00 and 23:12,
-four times, one try per task. It is our own measurement, not an entry on the benchmark's site. The
-request was given as text, in English, so there is no voice in it.
+We tested Airflow on 15 tasks from [Realtime-Bench](https://realtimeagents.org/): 10 web pages
+and 5 games where the screen keeps changing while the agent thinks. We ran the tasks four times
+on one MacBook Pro with an M3 Pro on 22 December 2026 between 21:00 and 23:12, one try per task.
+It is our own measurement, not an entry on the benchmark's site. The request was given as text,
+in English, so there is no voice in it.
 
 | Pass | Web pages | Games | Total | Reported cost of the web pages, US$ |
 |---|---:|---:|---:|---:|
