@@ -52,7 +52,7 @@ def reconcile(steps: Sequence[Step], fired_clauses: FiredClauses) -> Reconciliat
         if not changed:
             continue
 
-        left = remainder(line, final.get(index)) if index == latest else None
+        left = remainder(line, final.get(index)) if index == latest and index not in repeats else None
         if left == "":
             return Reconciliation((line,), should_halt=True)
         if left:

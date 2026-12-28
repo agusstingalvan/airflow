@@ -125,12 +125,13 @@ def test_a_brain_clause_that_did_nothing_halts_when_a_later_clause_was_fired() -
     assert result.released_clause is None and result.should_halt
 
 
-def test_a_repeated_clause_is_released_when_it_is_the_latest_fired_clause() -> None:
-    steps = [_step(0, READY, NOTES, "open notes", repeat=True)]
+@pytest.mark.parametrize(("line", "text"), [(NOTES, "open notes"), ("scroll down", "scroll down")])
+def test_a_repeated_clause_is_released_when_it_is_the_latest_fired_clause(line: str, text: str) -> None:
+    steps = [_step(0, READY, line, text + " until I say stop", repeat=True)]
 
-    result = reconcile(steps, _fired({0: NOTES}, {0: "open notes"}))
+    result = reconcile(steps, _fired({0: line}, {0: text}))
 
-    assert result.misfires == (NOTES,)
+    assert result.misfires == (line,)
     assert result.released_clause == 0 and not result.should_halt
 
 
