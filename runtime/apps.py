@@ -47,7 +47,7 @@ def _system_index() -> dict[str, str]:
     try:
         from Foundation import NSFileManager
         fm = NSFileManager.defaultManager()
-    except ImportError:
+    except Exception:  # noqa: BLE001  use bundle names when the native file manager is unavailable
         fm = None
     out: dict[str, str] = {}
     found = []
