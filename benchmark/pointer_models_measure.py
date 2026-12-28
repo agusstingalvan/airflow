@@ -15,6 +15,8 @@ from benchmark.pointer_models_metrics import (
 from benchmark.pointer_models_profiles import PointerProfile, profile_for
 from benchmark.pointer_models_scenes import GroundTruthTarget, SyntheticScene
 from benchmark.pointer_models_schema import CaseSummary, ModelSpec, ModelSummary
+from benchmark.ril import parse_click
+from runtime.pointerimage import fitted_size
 
 P50_PERCENT = 50.0
 P95_PERCENT = 95.0
@@ -51,6 +53,7 @@ class CaseRunner:
     answerer: PointerAnswerer
     profile: PointerProfile
     runs: int
+    side: int
 
     def warm_up(self, scene: SyntheticScene) -> None:
         """Ask each target of a scene once without recording an outcome."""
@@ -65,7 +68,11 @@ class CaseRunner:
             started = time.perf_counter()
             answer = self.answerer.ask(scene.image, target.label)
             elapsed_ms = (time.perf_counter() - started) * 1000.0
-            point = parse_prediction(answer, self.profile.grid, scene_size)
+            if self.profile.uses_ril:
+                point = parse_click(answer, fitted_size(scene_size, self.side), scene_size)
+            else:
+                point = parse_prediction(answer, self.profile.grid, scene_size)
+
             outcomes.append(CaseOutcome(
                 point=point,
                 is_hit=is_hit(point, target.frame),
@@ -78,7 +85,7 @@ class CaseRunner:
 def measure_model(spec: ModelSpec, scenes: Sequence[SyntheticScene], environment: RunEnvironment) -> ModelSummary:
     """Load one local model, score every scene target and return its summary."""
     answerer, profile, load_ms = _load_answerer(spec, environment)
-    runner = CaseRunner(answerer, profile, environment.runs)
+    runner = CaseRunner(answerer, profile, environment.runs, environment.options.side)
     _warm_up(runner, scenes, environment.warm_up_runs)
     cases, timings, distances = _measure_scenes(runner, scenes)
     collection = ModelCollection(spec, profile, load_ms, cases, timings, distances)

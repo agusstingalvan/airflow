@@ -496,6 +496,27 @@ the prompt and decoding. Model loading, warm-up, screen capture and actions are
 excluded. The processor may resize the image again. Confirm any speedup on
 representative controls before changing the default.
 
+### Experimental click profile
+
+Run `.venv/bin/python -m benchmark.pointer_models --list-profiles` to find the
+experimental 2B profile on a 0 to 999 grid. Set `CLICK_PROFILE` to its exact
+identifier and `CLICK_DIR` to a local Transformers checkpoint for that profile.
+The loader expects the original model configuration, processor and safetensors.
+GGUF and MLX conversions need a different loader.
+
+```sh
+.venv/bin/python -m benchmark.pointer_models --dialogs --side 768 --device mps \
+  --model inclusionAI/UI-Venus-1.5-2B "$POINTER_DIR" \
+  --model "$CLICK_PROFILE" "$CLICK_DIR" --warm-up 1 --runs 3
+```
+
+The profile uses the model's fixed 1280 by 736 prompt and prefills the assistant
+prefix. Airflow scores a single complete click in the fitted image, then projects
+its pixel back to the original scene. Other actions, extra text and malformed
+coordinates count as invalid. Generation continues to the end token or token
+limit so the scorer can reject extra text after the click. Timing includes this
+step. No action runs. This profile is available only in the benchmark.
+
 ## Frame encoding check
 `tools/checks/frames.py` prints the offline cost of the picture pipeline on synthetic windows
 (`runtime/frames/measure.py`): the grayscale thumbnail, the change gate and the JPEG encode, with

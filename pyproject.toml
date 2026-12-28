@@ -77,4 +77,4 @@ testpaths = ["tests"]
 include = ["runtime*", "transcription*", "action*", "desktop*", "benchmark*", "vendor*"]
 
 [tool.setuptools.package-data]
-benchmark = ["dialogs.yaml"]
+benchmark = ["dialogs.yaml", "ril.txt"]

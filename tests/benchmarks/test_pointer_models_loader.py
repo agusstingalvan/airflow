@@ -170,3 +170,29 @@ def test_fit_to_side_keeps_small_pictures_and_scales_large_ones_proportionally()
     assert fit_to_side(small, 300) is small
     fitted = fit_to_side(large, 500)
     assert fitted.size == (500, 250)
+
+
+def test_the_click_profile_prefills_the_assistant_and_decodes_only_the_continuation() -> None:
+    class ClickProcessor:
+        def __call__(self, *, images: list[Image.Image], text: str, return_tensors: str) -> FakeInputs:
+            assert len(images) == 1 and images[0].size == (768, 480)
+            assert text.startswith("<|im_start|>system\n")
+            assert text.count("<|image_pad|>") == 1
+            assert text.endswith("Copia<|im_end|>\n<|im_start|>assistant\n<think></think>«")
+            assert return_tensors == "pt"
+
+            return FakeInputs([])
+
+        def decode(self, tokens: list[int], skip_special_tokens: bool) -> str:
+            assert not skip_special_tokens
+            assert tokens == [1, 2]
+
+            return "click!100,900»<|im_end|>"
+
+    profile = profile_for("fengye404/FlashCUA-Qwen3.5-2B")
+    options = LoadOptions(side=768, max_new_tokens=20)
+    answerer = TransformerPointerAnswerer(ClickProcessor(), FakeModel(), FakeTorch(), "cpu", profile, options)
+
+    answer = answerer.ask(Image.new("RGB", (1024, 640)), "Copia")
+
+    assert answer == "«click!100,900»"

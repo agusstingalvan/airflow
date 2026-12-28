@@ -70,12 +70,15 @@ def model_directories(tmp_path: Path) -> tuple[Path, Path]:
 
 def test_profiles_include_known_and_explicit_experimental_offline_choices() -> None:
     known = {"inclusionAI/UI-Venus-1.5-2B", "Hcompany/Holo-3.1-0.8B"}
-    experimental = {"Hcompany/Holo-3.1-4B", "Hcompany/Holo-3.1-9B"}
+    ril = "fengye404/FlashCUA-Qwen3.5-2B"
+    experimental = {"Hcompany/Holo-3.1-4B", "Hcompany/Holo-3.1-9B", ril}
 
     assert set(PROFILES) == known | experimental
     assert all(not PROFILES[model_id].is_experimental for model_id in known)
     assert all(PROFILES[model_id].is_experimental for model_id in experimental)
-    assert all(profile.grid == (1000.0, 1000.0) and "{target}" in profile.prompt for profile in PROFILES.values())
+    assert all("{target}" in profile.prompt for profile in PROFILES.values())
+    assert all(PROFILES[key].grid == (1000.0, 1000.0) for key in set(PROFILES) - {ril})
+    assert profile_for(ril).grid == (999.0, 999.0)
     assert profile_for(EXPERIMENTAL) is PROFILES[EXPERIMENTAL]
     with pytest.raises(ValueError):
         profile_for("unknown/model")

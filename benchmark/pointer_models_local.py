@@ -7,6 +7,7 @@ from typing import Protocol
 from PIL import Image
 
 from benchmark.pointer_models_profiles import PointerProfile
+from runtime.pointerimage import fitted_size
 from runtime.pointermodel import ask_without_thinking
 
 DEFAULT_SIDE = 1024
@@ -45,11 +46,26 @@ class TransformerPointerAnswerer:
 
     def ask(self, picture: Image.Image, target: str) -> str:
         """Ask the loaded model for the target and return its decoded answer."""
-        inputs = self._inputs(self._messages(picture, target))
+        if self.profile.uses_ril:
+            inputs = self._click_inputs(picture, target)
+        else:
+            inputs = self._inputs(self._messages(picture, target))
+
         prompt_length = inputs["input_ids"].shape[1]
         tokens = self._generate(inputs)[0][prompt_length:]
 
+        if self.profile.uses_ril:
+            continuation = self.processor.decode(tokens, skip_special_tokens=False)
+            return "«" + continuation.removesuffix("<|im_end|>")
+
         return self.processor.decode(tokens, skip_special_tokens=True)
+
+    def _click_inputs(self, picture: Image.Image, target: str) -> object:
+        # The standard chat template rewrites the empty reasoning block in the assistant prefix.
+        prompt = self.profile.prompt.replace("{target}", target)
+        fitted = fit_to_side(picture, self.options.side)
+
+        return self.processor(images=[fitted], text=prompt, return_tensors="pt").to(self.device)
 
     def _messages(self, picture: Image.Image, target: str) -> list[dict[str, object]]:
         prepared = fit_to_side(picture, self.options.side)
@@ -135,12 +151,10 @@ def validate_load_options(options: LoadOptions) -> None:
 
 def fit_to_side(picture: Image.Image, side: int) -> Image.Image:
     """Return a picture whose longest side is at most side, keeping its proportions."""
-    width, height = picture.size
-    longest = max(width, height)
-    if longest <= side:
+    size = fitted_size(picture.size, side)
+    if size == picture.size:
         return picture
-    scale = side / longest
-    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+
     return picture.resize(size, Image.Resampling.LANCZOS)
 
 

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
+
+from benchmark.ril import GRID_MAXIMUM
 
 DEFAULT_GRID: tuple[float, float] = (1000.0, 1000.0)
 HOLO_PROMPT = (
@@ -20,6 +23,7 @@ class PointerProfile:
     prompt: str
     grid: tuple[float, float]
     is_experimental: bool = False
+    uses_ril: bool = False
 
 
 PROFILES: dict[str, PointerProfile] = {
@@ -28,6 +32,13 @@ PROFILES: dict[str, PointerProfile] = {
     ),
     "Hcompany/Holo-3.1-0.8B": PointerProfile(
         "Hcompany/Holo-3.1-0.8B", HOLO_PROMPT, DEFAULT_GRID,
+    ),
+    "fengye404/FlashCUA-Qwen3.5-2B": PointerProfile(
+        "fengye404/FlashCUA-Qwen3.5-2B",
+        Path(__file__).with_name("ril.txt").read_text(encoding="utf-8").rstrip(),
+        (GRID_MAXIMUM, GRID_MAXIMUM),
+        is_experimental=True,
+        uses_ril=True,
     ),
     "Hcompany/Holo-3.1-4B": PointerProfile(
         "Hcompany/Holo-3.1-4B", HOLO_PROMPT, DEFAULT_GRID, is_experimental=True,
