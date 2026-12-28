@@ -14,9 +14,11 @@ _WORD = re.compile(r"\d+(?:[.,:]\d+)*|[^\W_]+")
 class AwaitedWords:
     def __init__(self, asked: Iterable[str], language: str) -> None:
         """The words that one text has to have, all of them, whatever their case, accents and simple endings."""
-        self._language, text = language, " ".join(asked)
+        parts = tuple(part.strip().casefold() for part in asked)
+        self._language, text = language, " ".join(parts)
         self._words = tuple(map(_stems, words_of(text)))
         self._is_negated = negation.negates(text, language)
+        self.row = (parts[0], parts[1]) if len(parts) == 2 and all(parts) and not self._is_negated else None
         self.has_figures = any(character.isdigit() for character in text)
 
     def __bool__(self) -> bool:

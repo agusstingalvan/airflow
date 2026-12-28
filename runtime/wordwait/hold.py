@@ -9,10 +9,11 @@ from ..actions import Action
 from ..historyprivacy import named
 from ..onwatch import QUICK_READ
 from ..redrawn import tied_by_name
+from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import LONGEST_IN_SECONDS, MOST_LINES_KEPT
 from .telling import NOT_RUN, told
-from .trap import WordTrap
+from .trap import Outcome, WordTrap
 from .words import AwaitedWords
 
 if TYPE_CHECKING:
@@ -76,11 +77,16 @@ class WordWaits:
             The read that shows the words, which the lines run on, or None when the reply ends here.
         """
         planned, self.has_waited = self._planned or reply.snapshot, True
-        trap = WordTrap(AwaitedWords(action.arguments, self.language), Mode(action.text or ""), self.pace, self._read)
-        is_known = self._kept is not None and self._kept.was_there and self._kept.wait.arguments == action.arguments
+        trap = WordTrap(AwaitedWords(action.arguments, self.language), Mode(action.text or ""), self.pace,
+                        lambda: self._read(now))
+        is_known = self._kept is not None and self._kept.was_there and self._kept.wait.line() == action.line()
         self._kept = None
         longest = float(self.budget.limits.get("wait_ceiling_s", LONGEST_IN_SECONDS))
-        outcome = trap.begin(now, is_known=is_known, has_acted=has_acted) or trap.spring(longest)
+        self._planned = None
+        if planned is not None and not is_same_window(planned, now):
+            outcome = Outcome(Ending.LOST)
+        else:
+            outcome = trap.begin(now, is_known=is_known, has_acted=has_acted) or trap.spring(longest)
 
         if outcome.ending is Ending.CAME and outcome.snapshot is not None:
             self.history.append(told(action, outcome, longest))
@@ -91,15 +97,17 @@ class WordWaits:
             return None
 
         left = tuple(islice(plan, MOST_LINES_KEPT))
-        self._kept = _Kept(action, left, planned, was_there=is_known or outcome.ending is Ending.ALREADY)
+        if outcome.ending is not Ending.LOST:
+            self._kept = _Kept(action, left, planned, was_there=is_known or outcome.ending is Ending.ALREADY)
         self.history.append(told(action, outcome, longest))
         self.history.extend(NOT_RUN.format(line=_with_its_control(line, planned)) for line in left)
 
         return None
 
-    def _read(self) -> Snapshot:
+    def _read(self, original: Snapshot) -> Snapshot:
         now = self.read()
-        self.watch.saw(now, QUICK_READ)
+        if is_same_window(original, now) and not (now.stats.get("window") or {}).get("error"):
+            self.watch.saw(now, QUICK_READ)
 
         return now
 

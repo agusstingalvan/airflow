@@ -103,7 +103,6 @@ def has_name_of_its_own(element: Element) -> bool:
 def _is_inside(frame: list, area: tuple[float, ...]) -> bool:
     x, y, width, height = frame
     left, top, area_width, area_height = area
-
     return x >= left and y >= top and x + width <= left + area_width and y + height <= top + area_height
 
 
@@ -237,6 +236,7 @@ class Snapshot:
     placed: tuple[Mark, ...] = ()              # the short texts and tiles of a page, each at its place
     whole_texts: tuple[str, ...] = field(default=(), repr=False)      # every text in full, for a wait on this Mac
     texts_out_of_view: tuple[str, ...] = field(default=(), repr=False)     # of a page, where it is scrolled away
+    status_rows: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
     @property
     def is_windowless(self) -> bool:

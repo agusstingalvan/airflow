@@ -34,6 +34,8 @@ def told(action: Action, outcome: Outcome, seconds: float) -> str:
 
 
 def _how(outcome: Outcome, mode: Mode, has_texts: bool) -> str:
+    if outcome.ending is Ending.LOST:
+        return UNMET[Ending.LOST]
     if outcome.ending is Ending.CAME:
         return CAME[mode]
     if outcome.ending is Ending.ALREADY:

@@ -30,9 +30,7 @@ def is_secure_subrole(subrole: str) -> bool:
 
 def untrusted_text(text: str, limit: int | None = None) -> str:
     """Escape a block of page or result text so it cannot close the data fence it sits in."""
-    s = str(text or "")
-    if limit is not None:
-        s = s[:limit]
+    s = str(text or "")[:limit]
     s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     s = "".join(ch if ch in "\n\t" or ord(ch) >= 32 else "" for ch in s)
     return s.replace("\r\n", "\n").replace("\r", "\n")
@@ -222,6 +220,7 @@ def capture(reader, app: dict | None = None, menus: bool = True, max_nodes: int 
     return Snapshot(app=app, window=info.get("title") or "", elements=elements, texts=window.static.labels,
                     excluded_texts=frozenset(window.static.excluded), whole_texts=tuple(window.static.whole),
                     texts_out_of_view=tuple(window.static.out_of_view), taken=time.time(),
+                    status_rows=tuple(window.static.rows),
                     dialog=window.dialog, context_menu=bool(context), scope=on_top,
                     placed=() if window.surface else placed.marks(info.get("tree") or {}, secure_roles()),
                     binding=Binding.capture(info.get("tree") or {}, getattr(reader, "ax", None)),
@@ -254,6 +253,8 @@ def _window_read(tree: dict, max_offscreen: int, document: bool = False) -> _Win
         if hidden and (role == "AXStaticText" or read.hidden_count >= max_offscreen):
             read.static.pass_by(node, protected)
             continue
+        if content and (role in ax_labels.ROW_ROLES or node.get("subrole") == "AXListItem"):
+            read.static.add_row(node, secure_roles())
         if not protected and (role == "AXStaticText" or document and role in ax_labels.DOCUMENT_ROLES):
             read.static.add(node, content)
         if role == "AXStaticText" and not node.get(listitems.NAME):
@@ -289,7 +290,6 @@ def _tell_apart(read: _WindowRead, tree: dict) -> None:
     """Say where an element is, or what it is in, when its name does not tell it from the others."""
     if read.surface is None:
         place_cells(read.elements, tree)
-
     for element, _ in read.nodes:
         read.unnamed.place(element)
 

@@ -17,6 +17,7 @@ CONTROL_ROLES = {
 
 NONCONTENT_REGIONS = frozenset({"banner", "navigation", "sidebar", "search", "contentinfo"})
 DOCUMENT_ROLES = frozenset({"AXHeading", "AXLink", "AXStaticText", "AXRow", "AXCell"})
+ROW_ROLES = frozenset({"AXRow", "AXListItem"})
 DOCUMENT_LABELS = 400
 MAX_LABELS = 60
 
@@ -140,10 +141,21 @@ class StaticText:
     def __init__(self, document: bool = False) -> None:
         self.document = document
         self.labels: list[str] = []
+        self.rows: list[tuple[str, str]] = []
         self.whole: dict[str, None] = {}      # every text in full, also past what a planner is shown
         self.excluded: set[int] = set()
         self.out_of_view: dict[str, None] = {}
         self._positions: dict[str, int] = {}
+
+    def add_row(self, node: dict, secure: frozenset[str]) -> None:
+        """Keep two adjacent static cells only when their row is complete and visible."""
+        children = node.get("children") or ()
+        if len(children) != 2 or node.get("children_dropped"):
+            return
+
+        name, status = (_visible_cell(child, secure) for child in children)
+        if name and status:
+            self.rows.append((name, status))
 
     def pass_by(self, node: dict, protected: bool) -> None:
         """Keep apart what a page says where it is scrolled out of view: only what a step adds there is told."""
@@ -193,3 +205,24 @@ def _document_label(node: dict) -> str:
         text = parts[0] if len(parts) == 2 else ""
 
     return plain(text)
+
+
+def _visible_cell(node: dict, secure: frozenset[str]) -> str:
+    if not _visible_node(node, secure):
+        return ""
+    if node.get("role") == "AXCell":
+        children = node.get("children") or ()
+        if len(children) != 1 or not _visible_node(children[0], secure):
+            return ""
+        node = children[0]
+
+    if node.get("role") != "AXStaticText" or node.get("children"):
+        return ""
+    text = plain(node.get("value")) or plain(node.get("title"))
+
+    return text if len(text) <= LABEL_CHARACTER_LIMIT else ""
+
+
+def _visible_node(node: dict, secure: frozenset[str]) -> bool:
+    return isinstance(node, dict) and not (is_protected(node, secure) or node.get("unread")
+                                          or node.get("offscreen") or node.get("children_dropped"))

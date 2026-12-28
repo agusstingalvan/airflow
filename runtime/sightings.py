@@ -35,7 +35,7 @@ class Sightings:
         """Remember which texts came and went, so that one that is gone by the planner's next turn is still told."""
         self._clock, self._news_count, self._flicker_count = clock, 0, 0
         self._began_at_s = self._news_at_s = 0.0
-        self._reads: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
+        self._reads: dict[str, tuple[frozenset[str], ...]] = {}
         self._kept: list[Sighting] = []
         self._went_at_s: dict[str, float] = {}
         self._flickering: set[str] = set()        # what was gone for only a moment once: a read that misses some texts
@@ -48,7 +48,8 @@ class Sightings:
     def see(self, reader: str, snapshot: Snapshot) -> None:
         """Compare a read with the one before it by the same reader: two readers may not list the same texts."""
         self._figures.see(snapshot.texts)
-        shown = (frozenset(snapshot.texts), _labels(snapshot))
+        rows = frozenset(f"{name} {status}" for name, status in snapshot.status_rows)
+        shown = (frozenset(snapshot.texts), _labels(snapshot), rows)
         before = self._reads.get(reader)
         self._reads[reader] = shown
         if before is None:
@@ -57,7 +58,6 @@ class Sightings:
         for earlier, later in zip(before, shown, strict=True):
             if came_and_went := changes(earlier, later):
                 self._keep(came_and_went)
-                return
 
     def forget_screen(self) -> None:
         """Start from the next read: what an action of the task changed is not told as something that came by itself.
@@ -127,8 +127,9 @@ class Sightings:
 
 
 def _labels(snapshot: Snapshot) -> frozenset[str]:
-    return frozenset(element.label for element in snapshot.elements
-                     if not element.offscreen and not element.secure and element.kind not in NOT_NEWS)
+    return frozenset(element.label if element.enabled else f"{element.label} disabled"
+                     for element in snapshot.elements if element.label and not element.offscreen
+                     and not element.secure and element.kind not in NOT_NEWS)
 
 
 def changes(before: frozenset[str], after: frozenset[str]) -> list[tuple[str, str]]:

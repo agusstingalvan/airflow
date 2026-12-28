@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import MOST_READS_TO_SETTLE, READS_THAT_CONFIRM, SECONDS_BETWEEN_READS, SECONDS_GONE, STEP_IN_SECONDS
+from .rows import changed_status
 from .said import Said, are_new
 
 if TYPE_CHECKING:
@@ -45,7 +46,13 @@ class WordTrap:
             is_known: Whether the planner was told that the words are there, so that only a new text counts.
             has_acted: Whether what a line of the same reply did may still be arriving: it is no news.
         """
-        before = self._settled(before) if has_acted else before
+        if has_acted:
+            settled = self._settled(before)
+            if self.pace.stopped():
+                return Outcome(Ending.STOPPED)
+            if not is_same_window(before, settled):
+                return Outcome(Ending.LOST)
+            before = settled
         self._before, self._said_before = before, Said.by(before)
         self._had_words = self._said_before.with_words(self.words, self.mode)
         is_already = not self._had_words if self.mode is Mode.GONE else bool(self._had_words)
@@ -75,8 +82,10 @@ class WordTrap:
         for _ in range(MOST_READS_TO_SETTLE):
             earlier = before
             self._rest(self.pace.clock(), 0.0)
+            if self.pace.stopped():
+                break
             before = self._read_once() or earlier
-            if Said.by(before) == Said.by(earlier):
+            if not is_same_window(earlier, before) or Said.by(before) == Said.by(earlier):
                 break
 
         return before
@@ -94,8 +103,16 @@ class WordTrap:
         now = self._read_once()
         if now is None:
             return None
+        if self.pace.stopped():
+            return Outcome(Ending.STOPPED)
         if not is_same_window(self._before, now):
             return Outcome(Ending.LOST)
+
+        row = self.words.row if self.mode is Mode.WORDS else None
+        if row and any(name.casefold() == row[0] for snap in (self._before, now) for name, _ in snap.status_rows):
+            if matched := changed_status(self._before, now, row):
+                return Outcome(Ending.CAME, (matched,), now)
+            return self._other_news(Said.by(now))
 
         said = Said.by(now)
         came = self._came(said)

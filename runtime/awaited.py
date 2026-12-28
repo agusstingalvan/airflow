@@ -13,7 +13,8 @@ STAY_ON_WATCH = (
     " wait \"what you wait for\". You stay on watch and get a turn when the screen changes: once it shows in the "
     "elements, the text or the notes, act on it at once, before any other wait. If one action is all that it will "
     "take, write instead wait words \"parcel\" \"Ana\" \"delivered\" and under it that action, by kind and name if "
-    "its control is not there yet: it runs the moment one new text has all the words, long before you could answer."
+    "its control is not there yet: it runs the moment one new text has all the words, without another turn."
+    ' For two cells of one visible row use wait words "full unique row name" "exact new status".'
     " Give the words of the request that tell the event from a similar one: what happens, to what, and always who "
     "it is for or by. A text that lacks one only gives you a turn. wait gone \"loading\" and wait enabled \"button "
     "name\" work alike. Only when the picture already shows the very thing that will change, such as a light that "
