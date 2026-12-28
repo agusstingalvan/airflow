@@ -18,6 +18,13 @@ def test_no_other_word_follows_a_wait(line: str) -> None:
         parse_line(line)
 
 
+@pytest.mark.parametrize("line", ['wait #3 "2s"', 'wait circle "2"', 'wait circle #3 "2s"'])
+def test_a_quoted_timed_wait_rejects_a_target_or_shape(line: str) -> None:
+    """A duration cannot replace an invalid target or shape."""
+    with pytest.raises(ParseError):
+        parse_line(line)
+
+
 @pytest.mark.parametrize("line", ['wait "2s"', 'wait "2 s"', 'wait "2"', "wait 2s"])
 def test_a_quoted_timed_wait_is_the_same_as_a_bare_one(line: str) -> None:
     action = parse_line(line)

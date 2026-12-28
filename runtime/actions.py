@@ -210,12 +210,12 @@ def parse_line(line: str) -> Action | None:
         return Action("open_url", text=text, opens_in_new_tab=word == NEW_TAB_WORD, raw=raw)
     if verb == "wait" and bare is not None and (target, text, shape) == (None, None, None):
         return Action("wait", text=parse_seconds(bare, shown), raw=raw)
-    if verb == "wait" and text is not None and bare is None and seconds_named(text) is not None:
-        return Action("wait", text=parse_seconds(text, shown), raw=raw)
     if bare is not None:
         raise ParseError(f"unexpected text in {shown}")
     if wrong := refusal(verb, target, text, shape):
         raise ParseError(f"{wrong} {shown}")
+    if verb == "wait" and text is not None and seconds_named(text) is not None:
+        text = parse_seconds(text, shown)
     return Action(verb, target=target, text=text, shape=shape, raw=raw)
 
 
