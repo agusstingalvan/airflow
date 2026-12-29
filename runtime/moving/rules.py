@@ -54,13 +54,21 @@ def goes_at_once(action: Action, snapshot: Snapshot, hands: Hands) -> bool:
     return is_free and (review is None or review.allows(action, snapshot))
 
 
+def _may_click(action: Action, snapshot: Snapshot, hands: Hands) -> bool:
+    if getattr(hands, "confirmer", None) == "direct":
+        return True
+    verify = getattr(hands, "permits_canvas_input", None)
+
+    return callable(verify) and verify(action, snapshot) is True
+
+
 def _may_hit(action: Action, snapshot: Snapshot, hands: Hands) -> bool:
     """Whether what shows up in a surface may be clicked with nothing read before each click.
 
     A control of the page may well be what shows up; one with a risk is left out by the line itself.
     """
     element = snapshot.get(action.target)
-    if element is None or element.kind != SURFACE_KIND or getattr(hands, "confirmer", None) != "direct":
+    if element is None or element.kind != SURFACE_KIND or not _may_click(action, snapshot, hands):
         return False
     if strictness.is_strict() or snapshot.binding is None or snapshot.dialog or snapshot.scope or snapshot.context_menu:
         return False
@@ -105,7 +113,7 @@ def _is_plain_key(action: Action, snapshot: Snapshot) -> bool:
 
 
 def _is_drawn_place(action: Action, snapshot: Snapshot, hands: Hands) -> bool:
-    if action.verb not in CLICKS or action.start is None or getattr(hands, "confirmer", None) != "direct":
+    if action.verb not in CLICKS or action.start is None or not _may_click(action, snapshot, hands):
         return False
 
     element = snapshot.get(action.target)

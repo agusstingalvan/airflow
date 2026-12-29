@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import sys
 import time
 from collections.abc import Callable
@@ -9,14 +8,19 @@ from hashlib import sha256
 from pathlib import Path
 from subprocess import CalledProcessError
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from benchmark.realtimebench.budget import guard
-from benchmark.realtimebench.freeze import task_folder, verify
+from benchmark.realtimebench.freeze import ROOT, task_folder
+from benchmark.realtimebench.hosted import verify_episode
+from benchmark.realtimebench.inputs import PageExecutor
 from benchmark.realtimebench.record import KEYS, Recorder
 from benchmark.realtimebench.routing import pin_planner
-from runtime import axtree, negation, surface, target
-from runtime.__main__ import CommandLine
+from runtime import documentview, look, negation, surface, target
+from runtime.__main__ import CommandLine, TextGuards
+from runtime.background import PidBridge
+from runtime.guide import gate
+from runtime.judge import settings
 from runtime.actions import VERBS, Action
 from runtime.binding import Accessibility, Binding
 from runtime.fast import config
@@ -83,7 +87,12 @@ class DesktopTab:
         except ValueError:
             return None
 
-        return cls(pid, binding) if url.scheme == "https" and url.netloc in ORIGINS else None
+        return cls(pid, binding) if cls.accepts(url) else None
+
+    @staticmethod
+    def accepts(url: SplitResult) -> bool:
+        """Accept the official HTTPS origins only."""
+        return url.scheme == "https" and url.netloc in ORIGINS
 
     def current(self, reader: object, accessibility: Accessibility) -> bool:
         """Recheck the foreground process, window and tab before each permitted line."""
@@ -100,8 +109,8 @@ class DesktopTab:
         try:
             ax = reader.ax
             if action.target is None:
-                return action.verb in ("key", "scroll") and self._has_focus(ax)
-            if action.verb in KEYS_SENT_HERE and not self._has_focus(ax):
+                return action.verb in ("key", "scroll") and self.has_focus(ax)
+            if action.verb in KEYS_SENT_HERE and not self.has_focus(ax):
                 return False
 
             return all(self._allows_control(snapshot, number, ax)
@@ -114,12 +123,17 @@ class DesktopTab:
         if not control or not control.in_web or control.secure or control.leaves or control.seen:
             return False
 
-        return self._inside(ax, control.handle)
+        return self.inside(ax, control.handle)
 
-    def _has_focus(self, ax: Accessibility) -> bool:
-        return self._inside(ax, ax.attr_raw(ax.app_element(self.pid), "AXFocusedUIElement"))
+    def has_focus(self, ax: Accessibility) -> bool:
+        """Check the live keyboard focus, including keys from local motion controllers."""
+        try:
+            return self.inside(ax, ax.attr_raw(ax.app_element(self.pid), "AXFocusedUIElement"))
+        except (AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError):
+            return False
 
-    def _inside(self, ax: Accessibility, handle: object) -> bool:
+    def inside(self, ax: Accessibility, handle: object) -> bool:
+        """Follow the live ancestry only as far as this window."""
         def parent(node: object) -> object | None:
             return None if node == self.binding.window else ax.attr_raw(node, "AXParent")
 
@@ -150,16 +164,18 @@ def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab:
 
     def within(snapshot: Snapshot, action: Action | None) -> bool:
         nonlocal lost
-        if (recorder and recorder.changed) or DesktopTab.from_snapshot(snapshot) != tab or cancelled(force=True):
+        if (recorder and recorder.changed) or type(tab).from_snapshot(snapshot) != tab or cancelled(force=True):
             lost = True
             return False
-        return action is None or tab.allows(snapshot, action, session.reader)
+        return action is None or (permit(action) and tab.allows(snapshot, action, session.reader))
 
     def permit(action: Action) -> bool:
         return action.verb in PAGE_ACTIONS or (action.verb == "key" and action.text in PAGE_KEYS)
 
     turns = AutomaticTurns(int(config().get("task_rounds", DEFAULT_TASK_ROUNDS)))
-    with untrusted(), session.ex.stop.cancel_when(cancelled), session.restricted_to(within, recorder):
+    instructions = (ROOT / "data" / "prompts" / "document.txt").read_text(encoding="utf-8").strip()
+    scope = session.restricted_to(within, recorder, instructions=instructions)
+    with untrusted(), session.ex.stop.cancel_when(cancelled), scope:
         return session.handle(prompt, "en", max_rounds=turns, forbid=VERBS, permit=permit)
 
 
@@ -168,55 +184,65 @@ def recorded(session: Session, prompt: str, tab: DesktopTab, folder: Path,
     """Flush an interrupted episode before the launcher terminates the process."""
     recorder = Recorder(folder, lambda: getattr(session.brain.last, "model", None))
     recorder.start(frozen)
+    session.ex.tab, session.ex.recorder = tab, recorder
     report = None
     try:
         report = delegate(session, prompt, lambda: tab.current(session.reader, session.reader.ax),
                           tab=tab, recorder=recorder)
         return report
     finally:
-        recorder.close(report is None or report.stopped)
+        session.ex.tab, session.ex.recorder = None, None
+        recorder.close(report is None or report.stopped, report)
 
 
 class DesktopCommand(CommandLine):
     def __init__(self, prompt: str) -> None:
         super().__init__(["--lang", "en", "--confirm", "deny", "--no-trigger", f"--text={prompt}"])
 
+    def _make_executor(self, reader: object, confirmer: object, guards: TextGuards) -> object:
+        executor = gate.wrap(PageExecutor(reader, confirmer, guards.stop, takeover=guards.takeover))
+        executor.pid_events = PidBridge.for_executor(executor)
+        return executor
+
+    def _configuration(self) -> dict[str, object]:
+        return verify_episode(task_folder())
+
+    def _tab(self, reader: object) -> DesktopTab | None:
+        return DesktopTab.from_snapshot(documentview.read(reader))
+
     def _dispatch_text(self, live: LiveCommand, language: str) -> int:
         try:
+            frozen = self._configuration()
+            brain = pin_planner(live.cloud.brain if live.cloud else None)
+            live.cloud.judging.freeze(settings.current())
+            meter = guard(task_folder(), brain, live.ex.stop.set)
             try:
-                brain = pin_planner(live.cloud.brain if live.cloud else None)
-                guard(task_folder(), brain, live.ex.stop.set)
-            except (OSError, ValueError) as error:
-                print(f"{HALT}: {error}", file=sys.stderr)
-                return 2
-
-            return self._episode(live)
+                return self._episode(live, frozen)
+            finally:
+                meter.save(Path.cwd())
+        except (OSError, ValueError, CalledProcessError) as error:
+            print(f"{HALT}: setup or recording failed ({type(error).__name__})", file=sys.stderr)
+            return 2
         finally:
             target.clear()
             live.close()
 
-    def _episode(self, live: LiveCommand) -> int:
+    def _episode(self, live: LiveCommand, frozen: dict[str, object]) -> int:
         reader = live.session.reader
-        tab = DesktopTab.from_snapshot(axtree.capture(reader, menus=False))
-        if live.cloud is None or tab is None or not tab.current(reader, reader.ax):
-            print(f"{HALT}: check the planner and the test tab.", file=sys.stderr)
+        tab = self._tab(reader)
+        if tab is None or not tab.current(reader, reader.ax):
+            print(f"{HALT}: check the test tab.", file=sys.stderr)
             return 2
 
         live.cloud.log = trace_action
-        if os.environ.get("AIRFLOW_EVIDENCE") == "1":
-            try:
-                report = recorded(live.cloud, self.arguments.text, tab, Path.cwd() / "evidence", verify(task_folder()))
-            except (OSError, ValueError, CalledProcessError) as error:
-                print(f"{HALT}: evidence setup failed ({error})", file=sys.stderr)
-                return 2
-        else:
-            report = delegate(live.cloud, self.arguments.text, lambda: tab.current(reader, reader.ax), tab=tab)
-        if report.stopped or live.ex.stop.is_set():
+        live.cloud.picture_request.screen = documentview.DocumentScreen(reader, look.is_enabled)
+        report = recorded(live.cloud, self.arguments.text, tab, Path.cwd() / "evidence", frozen)
+        if live.ex.stop.is_set():
             print(HALT, file=sys.stderr)
             return 130
 
         print(f"Actions: {len(report.actions)}, planner calls: {len(report.brain_calls)}, cost: USD {report.cost_usd:.4f}")
-        return int(bool(report.error or report.refused or not report.finished))
+        return int(bool(report.stopped or report.error or report.refused or not report.finished))
 
 
 def main(arguments: list[str]) -> int:
