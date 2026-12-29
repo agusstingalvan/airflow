@@ -97,11 +97,22 @@ shell history and operating system process arguments. Preserve all pass markers 
 Ctrl+C stops the launcher. A missing closure marker or incomplete pass blocks the next launch.
 Review interruptions before continuing and never discard a failed task.
 
+Each closure binds the full run ID, previous closure, configuration, attempts, timestamped
+trajectories, summaries and screenshots to a local SHA-256 digest. The final start of each task
+requires a usable screenshot. Keep earlier interrupted starts even when they have no screenshot.
+The next launch and series export recheck the chain. An older closure without a digest, changed
+files or a repeated trajectory require review. This local check cannot authenticate an organizer
+or detect deliberate reconstruction of the entire series.
+
 Save the external results as `runs/PASS_DIRECTORY/verdicts.json`, with a 16-digit hexadecimal
 `run_id` and an `episodes` array of 15 objects, each containing `task` and `verdict`. Use the exact
 task ID and one of `passed`, `failed` or `invalid`. The operator must check provenance. The exporter
 checks structure and run identity. A local agent completion never supplies a benchmark verdict.
 Report invalid episodes for review. An invalid episode withholds both aggregate rates.
+Keep the original external result privately beside the transcription as an optional regular file
+named `verdict-source`. Only its SHA-256 digest appears in the report. Verify the transcription
+against the original independently. A missing source leaves a null digest. For retries and invalid
+episodes the report leaves `graded_start` null until the organizers identify the graded attempt.
 
 ```bash
 .venv/bin/python -m benchmark.realtimebench.series "$HOME/realtime-bench" "$HOME/airflow-series.zip"
@@ -118,6 +129,8 @@ identifies the planner copy including annotations. The saved base frame omits th
 Bare letters and digits require a single drawing with focus on the page itself. The recorder omits
 their values. A final `readback` event ties a later observation to a dispatched step when available.
 Its timestamp marks collection at shutdown. A changed screen alone does not establish task success.
+Each `condition` event records the local word wait mode, outcome, duration and whether it involved
+a numeric comparison. The expected words and matched content stay out of the event log.
 HTTP records include model, role, latency, token counts and cost when available. Review missing data,
 interruptions and all screenshots locally. Page content may still contain sensitive text. The export
 omits raw logs, prompts, typed values, key material and personal settings. It uploads nothing.

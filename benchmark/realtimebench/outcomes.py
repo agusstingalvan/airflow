@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 
 from .billing import read_attempts
@@ -18,6 +18,7 @@ class Outcomes:
     identifier: str
     tasks: dict[str, str]
     digest: str
+    source_digest: str | None
 
     @property
     def passed(self) -> set[str]:
@@ -28,6 +29,19 @@ class Outcomes:
     def invalid(self) -> int:
         """Count episodes awaiting a ruling from the organizers."""
         return sum(verdict == "invalid" for verdict in self.tasks.values())
+
+
+def _source_digest(run: Path) -> str | None:
+    path = run / "verdict-source"
+    if path.is_symlink():
+        raise ValueError("Unsafe verdict source")
+    if not path.exists():
+        return None
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError("Expected a nonempty verdict source")
+
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
 
 
 def imported(run: Path, names: list[str]) -> Outcomes:
@@ -54,7 +68,7 @@ def imported(run: Path, names: list[str]) -> Outcomes:
             raise ValueError("Unexpected task or verdict")
         tasks[task] = verdict
 
-    return Outcomes(identifier, tasks, sha256(raw).hexdigest())
+    return Outcomes(identifier, tasks, sha256(raw).hexdigest(), _source_digest(run))
 
 
 @dataclass
@@ -90,4 +104,5 @@ def task_report(paths: list[Path], verdict: str, aggregate: Charges) -> dict[str
         starts[path.name] = attempts
 
     aggregate.include(charges)
-    return {"verdict": verdict, "starts": starts, "graded_start": paths[-1].name, **charges.fields()}
+    graded = paths[0].name if len(paths) == 1 and verdict != "invalid" else None
+    return {"verdict": verdict, "starts": starts, "graded_start": graded, **charges.fields()}

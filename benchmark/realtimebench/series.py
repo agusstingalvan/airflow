@@ -65,6 +65,7 @@ def _report(entry: Pass, totals: Charges) -> dict[str, object]:
     totals.include(charges)
     return {
         "run_id": entry.outcomes.identifier, "verdicts_sha256": entry.outcomes.digest,
+        "source_sha256": entry.outcomes.source_digest,
         "passed": len(entry.outcomes.passed), "invalid": entry.outcomes.invalid, "tasks": tasks, **charges.fields(),
     }
 
@@ -82,7 +83,7 @@ def package(folder: Path, destination: Path) -> None:
             runs.append({**_report(entry, totals), **_include(archive, entry.folder, number)})
 
         report = {
-            "runs": runs, "verdict_source": "externally supplied", "passed": passed, "invalid": invalid,
+            "runs": runs, "verdict_source": "operator transcription", "passed": passed, "invalid": invalid,
             "episodes": TOTAL * PASSES, "passed_all_three": len(reliable), **totals.fields(),
             "success_rate": None if invalid else passed / (TOTAL * PASSES),
             "pass_cubed": None if invalid else len(reliable) / TOTAL,
