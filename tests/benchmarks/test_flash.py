@@ -9,12 +9,14 @@ import pytest
 from benchmark.realtimebench.freeze import MODELS, describe
 from benchmark.realtimebench.routing import pin_planner
 from runtime import preferences
-from runtime.escalation import can_escalate
+from runtime.escalation import Escalation, can_escalate
 from runtime.guide.gate import GuideBrain
 from runtime.intelligence.policy import Policy
 from runtime.judge import factory, questions, settings
 from runtime.judge.schema import Evidence
+from tests.planning.test_escalation import progressed
 from tests.planning.test_flash_models import Gateway
+from tests.planning.test_region_recovery import FIRST, SECOND, missed
 from tests.planning.test_sentinel import LIVE, QUIET
 
 FLASH = "deepseek/deepseek-v4.1-flash-1214:nitro"
@@ -93,5 +95,26 @@ def test_moment_near_keeps_the_approved_standard_tariff(tmp_path: Path) -> None:
         body = json.loads(gateway.requests[0].content)
         assert body["model"] == SOL
         assert "service_tier" not in body
+    finally:
+        gateway.close()
+
+
+def test_two_discarded_points_use_the_configured_recovery_route_once(tmp_path: Path) -> None:
+    gateway = Gateway("openrouter", FLASH, Policy(primary="key"), tmp_path / "usage.sqlite3")
+    try:
+        planner = GuideBrain(gateway.dispatch, lambda: False)
+        pin_planner(planner)
+        progress = progressed()
+        missed(progress, FIRST)
+        missed(progress, SECOND)
+        rescue = Escalation.for_request(planner, LIVE, "en")
+
+        assert rescue and rescue.advance(progress)
+        rescue.planned()
+        list(planner.plan("en", LIVE, None, [], picture="picture"))
+        assert rescue.advance(progress)
+        list(planner.plan("en", LIVE, None, [], picture="picture"))
+
+        assert [json.loads(request.content)["model"] for request in gateway.requests] == [SONNET, SOL]
     finally:
         gateway.close()

@@ -3,10 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from . import environment
+from .actions import parse_line
 from .awaited import is_live
 from .intelligence.catalog import read_catalog, recommended_model
 from .planner import PROVIDERS
 from .progress.tracker import STUCK
+from .result import STALE
 
 if TYPE_CHECKING:
     from .progress.tracker import Progress
@@ -77,6 +79,23 @@ def _is_stronger(candidate: str, current: str) -> bool:
     return strength(CLOUD_ACCOUNT, candidate) > strength(CLOUD_ACCOUNT, current)
 
 
+def _missed_surface(report: Report) -> bool:
+    """Identify two consecutive clicks discarded because the pictured region changed."""
+    if len(report.actions) < INEFFECTIVE_STEPS:
+        return False
+
+    targets = set()
+    for entry in report.actions[-INEFFECTIVE_STEPS:]:
+        if entry.get("status") != STALE or entry.get("stale_reason") != "region":
+            return False
+        action = parse_line(entry["line"])
+        if not action or action.verb != "press" or action.start is None or action.target is None:
+            return False
+        targets.add(action.target)
+
+    return len(targets) == 1
+
+
 class Escalation:
     def __init__(self, brain: Escalatable, rounds: int | None = None) -> None:
         """Keep the planner and the rescue's round limit, from the data file unless one is given."""
@@ -86,6 +105,7 @@ class Escalation:
         self.is_active = False
         self.rounds_run = 0
         self._seeks_new_places = False
+        self._reacquiring = False
 
     @classmethod
     def for_request(cls, brain: Escalatable, request: str, language: str) -> Escalation | None:
@@ -106,6 +126,9 @@ class Escalation:
             return False
         if report.error and report.error != STUCK:
             return False
+        if self.is_active and self._reacquiring and self.rounds_run:
+            self._hand_back(progress)
+            return True
         has_left_the_loop = progress.trips.is_left_for_a_wait
         if self.is_active and self._seeks_new_places and not has_left_the_loop:
             return self._go_on_seeking(progress)
@@ -133,7 +156,7 @@ class Escalation:
 
     def _may_take_over(self, progress: Progress) -> bool:
         if not self.is_active:
-            return not self.has_run and self._is_needed(progress)
+            return not self.has_run and (self._is_needed(progress) or _missed_surface(progress.report))
         if self.rounds_run >= self.round_limit:
             self._give_up(progress)
             return False
@@ -161,6 +184,7 @@ class Escalation:
     def _enter(self, progress: Progress) -> None:
         if not self.is_active:
             self.is_active, self.has_run = True, True
+            self._reacquiring = not self._is_needed(progress)
             self._seeks_new_places = progress.report.error != STUCK and progress.trips.is_going_round
             self.brain.escalate(ESCALATION_MODEL)
         self._clear_loop(progress.report)
