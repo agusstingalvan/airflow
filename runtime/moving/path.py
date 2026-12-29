@@ -7,6 +7,8 @@ from math import hypot
 from .limits import LEAST_SHOTS, LEAST_SPAN_IN_SECONDS
 
 STILL_IN_PIXELS = 1.0                # an edge is read to about half a pixel
+LEAST_SLOW_ADVANCES = 4
+EDGE_PRECISION = STILL_IN_PIXELS / 2
 MOST_ASIDE_IN_PIXELS = 1.5
 MOST_ASIDE_SHARE = 0.08
 MOST_OFF_IN_PIXELS = 0.8
@@ -78,12 +80,28 @@ def _goes_on(moments: list[float], along: list[float]) -> bool:
     if min(done) < -STILL_IN_PIXELS:
         return False
 
-    moved_at = [at for at, step in zip(moments[1:], done, strict=True) if step > STILL_IN_PIXELS]
-    if len(moved_at) < 2:
+    if sum(step > STILL_IN_PIXELS for step in done) < 2:
+        if min(done) < 0 or len(_advances(moments, along, STILL_IN_PIXELS)) < LEAST_SLOW_ADVANCES:
+            return False
+
+    moved_at = _advances(moments, along, EDGE_PRECISION)
+    if not moved_at:
         return False
     longest_rest = max(after - before for before, after in pairwise([moments[0], *moved_at]))
 
     return moments[-1] - moved_at[-1] <= LONGEST_REST * longest_rest
+
+
+def _advances(moments: list[float], along: list[float], distance: float) -> list[float]:
+    """Count forward travel from the last confirmed position without accumulating jitter."""
+    moved_at = []
+    previous = along[0]
+    for at, position in zip(moments[1:], along[1:], strict=True):
+        if position - previous >= distance:
+            moved_at.append(at)
+            previous = position
+
+    return moved_at
 
 
 def _speed_if_even(moments: list[float], along: list[float]) -> float | None:
