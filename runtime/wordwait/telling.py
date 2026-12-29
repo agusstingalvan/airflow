@@ -4,6 +4,7 @@ from ..actions import Action
 from ..quoting import quote_field
 from .enums import Ending, Mode
 from .limits import MOST_CHARACTERS_TOLD, MOST_TEXTS_TOLD
+from .threshold import has_operator
 from .trap import Outcome
 
 NOT_RUN = "{line}   -> not run"
@@ -25,16 +26,29 @@ UNMET = {
 }
 WENT = "it has not come, but other texts went"
 GO_ON = "To go on with it and the lines under it, reply only wait"
+COMPARISON = (
+    'cannot verify this comparison. It needs a unique visible row with one numeric cell and a matching unit. '
+    'Check the current value. If still pending, use wait "what must change" alone and reassess on the next view'
+)
+MET = "condition already met on the initial read at {texts}. Check the current value before deciding whether to act"
 
 
 def told(action: Action, outcome: Outcome, seconds: float) -> str:
     """The line of the history that says how a wait for words ended."""
     texts = ", ".join(f'"{quote_field(text[:MOST_CHARACTERS_TOLD])}"' for text in outcome.texts[:MOST_TEXTS_TOLD])
 
-    return f"{action.line()}   -> {_how(outcome, Mode(action.text or ''), bool(texts)).format(texts=texts, seconds=seconds)}"
+    message = _how(action, outcome, bool(texts))
+
+    return f"{action.line()}   -> {message.format(texts=texts, seconds=seconds)}"
 
 
-def _how(outcome: Outcome, mode: Mode, has_texts: bool) -> str:
+def _how(action: Action, outcome: Outcome, has_texts: bool) -> str:
+    mode = Mode(action.text or "")
+    if mode is Mode.WORDS and any(map(has_operator, action.arguments)):
+        if outcome.ending is Ending.UNCLEAR:
+            return COMPARISON
+        if outcome.ending is Ending.ALREADY:
+            return MET
     if outcome.ending in (Ending.LOST, Ending.UNCLEAR):
         return UNMET[outcome.ending]
     if outcome.ending is Ending.CAME:

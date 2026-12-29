@@ -56,3 +56,21 @@ def test_comparison_lines_do_not_fall_back_to_matching_words_in_a_notice(conditi
     page.ask(REQUEST)
 
     assert not page.ex.ran
+
+
+@pytest.mark.parametrize("cells", [("76", "4"), ("76%",), ("76 of 100",)])
+def test_an_unverifiable_comparison_suggests_observing_without_a_queued_action(cells: tuple[str, ...]) -> None:
+    page = _monitor("> 80", cells, ("81",))
+
+    assert not page.ex.ran
+    assert "one numeric cell" in page.history(1)
+    assert 'wait "what must change"' in page.history(1)
+    assert "not run" in page.history(1)
+
+
+def test_a_threshold_already_met_requires_a_fresh_decision() -> None:
+    page = _monitor("> 80", ("81",), ("82",))
+
+    assert not page.ex.ran
+    assert "already met" in page.history(1)
+    assert "Name words" not in page.history(1)
