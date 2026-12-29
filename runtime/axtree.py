@@ -15,6 +15,7 @@ from .ax_labels import label as _label, plain as plain, shortcut as _shortcut, w
 from .binding import EVERY_CHILD, Binding
 from .controls import (ACTIONABLE as ACTIONABLE, SELECTABLE_ROLES, TEXT_ROLES, has_value, is_on,
                        kind_for, number_text, reports_enabled, reports_selected, short_kind as short_kind)
+from .host.visibility import DocumentLimits
 from .items.tell import tell_apart
 from .items.unnamed import Unnamed
 from .relevance.grid import place_cells
@@ -206,7 +207,8 @@ def capture(reader, app: dict | None = None, menus: bool = True, max_nodes: int 
                     reader.window(app["pid"], Limits(max_nodes=max_nodes, budget_s=budget_s)))
     window = _window_read(info.get("tree") or {}, max_offscreen, document)
     missed = None if context else controlaction.mark_focused(window.elements, reader.ax, int(app["pid"]))
-    window.elements += keyboardfield.unlisted(reader.ax, missed, window.elements, secure_roles())
+    if not info.get("bound_document"):
+        window.elements += keyboardfield.unlisted(reader.ax, missed, window.elements, secure_roles())
     elements = window.elements + _context_elements(context, len(window.elements) + 1)
     if context and _CONTEXT.get("window_pid") is None:      # drawn by a page: a system menu holds items alone
         elements += menucontrols.listed(reader.ax, _context_menus(reader), len(elements) + 1)
@@ -439,12 +441,6 @@ NAMING = ("AXTitle", "AXDescription", "AXHelp")
 
 
 class _CarefulBackend:
-    """The reader's backend, with one difference: an element of a page is read in two steps,
-    first what is safe everywhere (role, place, value, children), then its name, and the name
-    only when the element is on screen. `web` maps an element about to be read to (the visible
-    area around it, whether it is under something out of view); _walk_window fills it.
-    `probed` holds what was already read of an element, given back once instead of a second read."""
-
     def __init__(self, ax, web: dict, probed: dict) -> None:
         self.ax, self.web, self.probed = ax, web, probed
 
@@ -452,6 +448,7 @@ class _CarefulBackend:
         return getattr(self.ax, name)
 
     def attrs(self, el, names) -> dict:
+        """Reuse a probe once and only request page element names when in view."""
         kept = self.probed.pop(id(el), None)
         if kept is not None:
             return kept
@@ -460,7 +457,7 @@ class _CarefulBackend:
             return self.ax.attrs(el, names)
         clip, below = ctx
         raw = self.ax.attrs(el, [n for n in names if n not in NAMING]) or {}
-        if below or not raw or raw.get("AXRole") == "AXStaticText":
+        if below or not raw or raw.get("AXHidden") or raw.get("AXRole") == "AXStaticText":
             return raw                                 # a text is its value: it has no other name
         frame = T.frame_of(raw)
         if not T.has_area(frame) or (clip and not T.overlaps(frame, clip)):
@@ -473,12 +470,14 @@ class _CarefulBackend:
 # What the walk asks of every element of a window, in one call.
 _WINDOW_ATTRS = T.ELEMENT_ATTRS + (("AXMinValue", "minimum"), ("AXMaxValue", "maximum"))
 _WINDOW_EXTRA = T.ELEMENT_EXTRA + ("AXSelected", "AXSelectedChildren")
-_WINDOW_NAMES = tuple(name for name, _ in _WINDOW_ATTRS) + _WINDOW_EXTRA
+_WINDOW_NAMES = tuple(name for name, _ in _WINDOW_ATTRS)
 
 
 def _walk_window(backend, window, limits=None, clock=time.perf_counter, keep_handles: bool = False):
     from vendor.opendive.mac import walk as W
     limits = limits or W.Limits(max_nodes=2500, budget_s=3.0)
+    extra = _WINDOW_EXTRA + (limits.extra_names if isinstance(limits, DocumentLimits) else ())
+    names = _WINDOW_NAMES + extra
     hidden = [0]
     web: dict = {}                    # id(element) -> (clip, below), for the children of page nodes
     probed: dict = {}                 # id(element) -> its attributes, read to know what is on top
@@ -489,12 +488,19 @@ def _walk_window(backend, window, limits=None, clock=time.perf_counter, keep_han
     careful = _CarefulBackend(backend, web, probed)
     started = clock()
 
-    def probe(kid) -> dict | None:             # once the time is up nothing more is asked: a stalled app times out on each
-        return None if clock() - started > limits.budget_s else _probe(careful, kid)
+    def probe(kid: object) -> dict | None:
+        if clock() - started > limits.budget_s:
+            return None
+        try:
+            return careful.attrs(kid, names) or {}
+        except Exception:  # noqa: BLE001  the walker retries a failed probe
+            return None
 
     def visit(node: dict, raw: dict, depth: int, state):
         if depth == 0:
             root[0] = node
+        if isinstance(limits, DocumentLimits) and not limits.record_visibility(node, raw):
+            return False, state
         descend, child = _visit_below_fold(node, raw, depth, state)
         if reports_selected(raw.get("AXSelected")) and node.get("role") in SELECTABLE_ROLES:
             node["selected"] = True
@@ -519,20 +525,12 @@ def _walk_window(backend, window, limits=None, clock=time.perf_counter, keep_han
                 web[id(k)] = ctx
         return kids
 
-    tree, stats = W.walk(careful, window, attr_pairs=_WINDOW_ATTRS, extra_names=_WINDOW_EXTRA, limits=limits,
+    tree, stats = W.walk(careful, window, attr_pairs=_WINDOW_ATTRS, extra_names=extra, limits=limits,
                          visit=visit, children_of=children_of, state={"clip": None, "in_web": False},
                          clock=clock, keep_handles=keep_handles)
     if scoped[0]:
         stats["scope"] = scoped[0]
     return tree, stats
-
-
-def _probe(backend, kid) -> dict | None:
-    """What the walk would read of one child of the window; None when it cannot be read."""
-    try:
-        return backend.attrs(kid, _WINDOW_NAMES) or {}
-    except Exception:  # noqa: BLE001  the walk asks it again and keeps what it can, as for any element
-        return None
 
 
 def _read_below_the_fold() -> None:

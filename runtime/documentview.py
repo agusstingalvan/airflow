@@ -4,27 +4,46 @@ from dataclasses import replace
 
 from vendor.opendive.mac.tree import frame_of
 
-from . import axtree, ground, surface, target
+from . import ax_labels, axtree, ground, surface, target
 from .binding import EVERY_CHILD, Binding
 from .host.crop import clipped_frame
+from .host.visibility import VISIBLE_HANDLES, DocumentLimits
 from .picturebudget import PictureContext
 from .picturescreen import PictureScreen
 from .snapshot import Element, Snapshot
 
 STRUCTURE = ("_ax", "frame", "offscreen", "subrole", EVERY_CHILD)
 FRAME_ATTRIBUTES = ["AXFrame", "AXPosition", "AXSize"]
+REQUIRES_VISIBLE_FRAME = ax_labels.CONTROL_ROLES | {"AXStaticText", "AXLink"}
 
 
-def _document_tree(node: dict) -> dict:
-    if node.get("role") == surface.WEB_AREA_ROLE:
-        return node
+def _document_tree(node: dict, page: tuple[float, ...] = ()) -> dict:
+    if node.get("hidden") or node.get("offscreen") or node.get("unread"):
+        return {}
 
     role = node.get("role")
-    outer = {name: node[name] for name in STRUCTURE if name in node}
-    outer["role"] = role if role in ("AXSheet", "AXWindow") else "AXGroup"
-    outer["children"] = [_document_tree(child) for child in node.get("children", ())]
+    if role == surface.WEB_AREA_ROLE or (page and role == "AXScrollArea"):
+        frame = clipped_frame(node.get("frame"), page) if page else node.get("frame")
+        if not ground.is_frame(frame):
+            return {}
+        page = tuple(frame)
 
-    return outer
+    if page:
+        if role in REQUIRES_VISIBLE_FRAME and not contains(page, node.get("frame")):
+            return {}
+        projected = node
+    else:
+        projected = {name: node[name] for name in STRUCTURE if name in node}
+        projected["role"] = role if role in ("AXSheet", "AXWindow") else "AXGroup"
+
+    visible = node.get(VISIBLE_HANDLES)
+    children = node.get("children")
+    if children:
+        # Preserve the original indices for live binding checks and incomplete rows.
+        projected["children"] = [_document_tree(child, page) if visible is None or child.get("_ax") in visible else {}
+                                 for child in children]
+
+    return projected
 
 
 class _DocumentReader:
@@ -35,11 +54,11 @@ class _DocumentReader:
     def __getattr__(self, name: str) -> object:
         return getattr(self.reader, name)
 
-    def window(self, pid: int, limits: object) -> tuple[dict, dict]:
+    def window(self, pid: int, limits: axtree.Limits) -> tuple[dict, dict]:
         """Keep live paths to every document while removing the browser's own text and controls."""
         self.reader.keep_handles = True
-        info, stats = self.reader.window(pid, limits)
-        return {"tree": _document_tree(info.get("tree") or {})}, stats
+        info, stats = self.reader.window(pid, DocumentLimits(**vars(limits)))
+        return {"tree": _document_tree(info.get("tree") or {}), "bound_document": True}, stats
 
 
 def contains(page: tuple[float, ...], frame: object) -> bool:
