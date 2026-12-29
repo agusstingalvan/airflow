@@ -136,6 +136,8 @@ def test_a_quiet_screen_is_told_now_and_then_and_not_on_every_turn() -> None:
     given.append(advice.current(QUIET_SECONDS + 1))
 
     assert given == [LOOK_ELSEWHERE.format(seconds=30), ""]
+    assert "new tab" not in given[0]
+    assert "pending edits" in given[0]
 
 
 class PageInABrowser(WatchedPage):

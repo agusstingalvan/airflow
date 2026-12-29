@@ -176,6 +176,17 @@ def test_the_planner_can_recover_from_an_unavailable_shortcut() -> None:
     assert session.ex.ran == ["press #1"]
 
 
+def test_document_guidance_offers_a_permitted_fresh_view_instead_of_page_text() -> None:
+    planner = Planner(["read", "press #1", "done"])
+    session = DocumentSession(planner)
+
+    delegate(session, PROMPT, lambda: True, tab=TAB)
+
+    guidance = " ".join(planner.turns[0]["notes"])
+    assert "read is unavailable" in guidance and "use look" in guidance
+    assert session.ex.ran == ["press #1"]
+
+
 WAIT = 'wait words "Upload" "finished"'
 BUTTON = Element(1, "AXButton", "button", "Continue", handle="b1", in_web=True)
 FIELD = Element(2, "AXTextField", "textfield", "Caption", handle="b2", in_web=True)
