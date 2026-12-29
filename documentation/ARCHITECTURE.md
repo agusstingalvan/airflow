@@ -312,6 +312,16 @@ request, the last twenty action lines, the screen as text and the picture of the
 answer can add a turn or keep a task open; it never authorizes an action and never enters
 `runtime/safety.py`.
 
+For two to eight recognized clauses, `runtime/progress/objectives.py` tracks each outcome and
+disables early completion. Visible goals must hold together on a complete read. When other
+clauses need a judge, `runtime/judging/compound.py` asks about the whole request and each
+clause in one call. A repeated finish with unchanged evidence cannot override a failed check.
+The English and Spanish packs define clause separators. Quoted text stays together.
+
+For a focused form field, `runtime/formscroll.py` checks the enclosing panel's vertical bar
+before and after an up or down scroll. If the page action leaves it unchanged, Airflow can
+adjust that same bar after rechecking the field, focus, document and stop flag.
+
 ### Providers
 
 `data/providers.yaml` is the single list of model vendors. One entry gives the account name the
@@ -815,12 +825,18 @@ selector nor a learned step can check the condition. While the task is on watch:
   so gets about four looks every half minute. What went is dropped before what appeared. Under it go the last values of the named
   figures that changed (`runtime/figures.py`), so a price that rose between two turns is told, and the
   seconds to the hour that the request names, by a clock that the screen itself shows
-  (`runtime/deadline.py`). Nothing is read during the planner's own reply.
+  (`runtime/deadline.py`). The original request takes precedence over a rephrased wait.
+  Cross-zone comparisons require one visible date and an unambiguous conversion using
+  local time zone data. A nearby deadline shortens active waits to reserve two seconds
+  for action and verification. Nothing is read during the planner's own reply.
 - After the command it is told now and then, every 30 seconds at most, what to do in the wait
   (`runtime/watchadvice.py`): to open and fill in what it will need, until it did something on watch, and
   to look in another place or load the page again once no new text has shown for 30 seconds.
-- A `done` or an answer right after the planner's own wait gets one reminder that it is on watch. What
-  the planner says next stands, so it ends the task as always.
+- When the subject disappears, `runtime/watchsource.py` asks the planner to revisit the source
+  after three waits on the same view. Eight consecutive misses stop the loop. A ticking clock
+  alone does not reset the count.
+- A `done` or an answer right after the planner's own wait gets one reminder that it is on watch.
+  The next finish goes through the usual completion checks.
 - Waits do not add up to the limits that end a task, and a line that the moving screen dropped counts only once
   30 of them passed with none that ran. The time and cost limits, a stop and a closed window do end it.
 - Nothing is learned from the task: its steps alone would run before the thing happens.
@@ -846,6 +862,11 @@ and `wait enabled "Continue"` until a control with that name can be used. While 
 - The history records why a wait ended and which lines ran. After a timeout or unrelated news, a reply with only
   `wait` resumes the pending lines (`hold.py`). If a numeric condition is already met on the initial read, the
   queued lines expire. A later crossing needs a new action from the planner.
+- `wait words "Tank" "Level" ">= 70%"` binds a comparison to a unique row and column.
+  Visible headers may move together with their values. Other cells must stay unchanged.
+  For explicit whole-unit totals, `runtime/progress/quantities.py` subtracts confirmed and
+  pending counts to show the remaining amount. Outstanding work stays unverified until
+  the same window and document show the exact confirmed total and zero pending.
 
 Words drawn in the pixels alone are not seen, nor is a sentence that a page splits over several texts.
 
