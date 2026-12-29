@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from . import environment
-from .actions import parse_line
+from .actions import ParseError, parse_line
 from .awaited import is_live
 from .intelligence.catalog import read_catalog, recommended_model
 from .planner import PROVIDERS
@@ -88,7 +88,13 @@ def _missed_surface(report: Report) -> bool:
     for entry in report.actions[-INEFFECTIVE_STEPS:]:
         if entry.get("status") != STALE or entry.get("stale_reason") != "region":
             return False
-        action = parse_line(entry["line"])
+        line = entry.get("line")
+        if not isinstance(line, str):
+            return False
+        try:
+            action = parse_line(line)
+        except ParseError:
+            return False
         if not action or action.verb != "press" or action.start is None or action.target is None:
             return False
         targets.add(action.target)

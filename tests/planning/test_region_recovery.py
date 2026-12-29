@@ -51,3 +51,18 @@ def test_a_terminal_state_always_overrides_reacquisition(field: str) -> None:
     missed(progress, SECOND)
 
     assert not Escalation(Planner([])).advance(progress)
+
+
+@pytest.mark.parametrize("line", [None, "", "press #?", "press #2 not-a-point"])
+def test_an_incomplete_record_cannot_trigger_visual_recovery(line: str | None) -> None:
+    progress = progressed()
+    missed(progress, FIRST)
+    missed(progress, SECOND)
+    if line is None:
+        progress.report.actions[-1].pop("line")
+    else:
+        progress.report.actions[-1]["line"] = line
+    brain = Planner([])
+
+    assert not Escalation(brain).advance(progress)
+    assert not brain.escalations and progress.report.stale_dropped == 2
