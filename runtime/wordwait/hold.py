@@ -6,13 +6,14 @@ from itertools import chain, islice
 from typing import TYPE_CHECKING
 
 from ..actions import Action
+from ..desktopstate.guard import recorded_revision
 from ..historyprivacy import named
 from ..onwatch import QUICK_READ
 from ..redrawn import tied_by_name
 from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import LONGEST_IN_SECONDS, MOST_LINES_KEPT
-from .rows import is_complete
+from .reads import is_complete
 from .telling import NOT_RUN, told
 from .trap import Outcome, WordTrap
 from .words import AwaitedWords
@@ -86,6 +87,8 @@ class WordWaits:
         self._planned = None
         if planned is not None and not is_same_window(planned, now):
             outcome = Outcome(Ending.LOST)
+        elif planned is not None and recorded_revision(planned) and not recorded_revision(now):
+            outcome = Outcome(Ending.UNCLEAR)
         else:
             outcome = trap.begin(now, is_known=is_known, has_acted=has_acted) or trap.spring(longest)
 
@@ -107,7 +110,7 @@ class WordWaits:
 
     def _read(self, original: Snapshot) -> Snapshot:
         now = self.read()
-        if is_same_window(original, now) and is_complete(now):
+        if is_same_window(original, now) and is_complete(now, original):
             self.watch.saw(now, QUICK_READ)
 
         return now

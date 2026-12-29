@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import MOST_READS_TO_SETTLE, READS_THAT_CONFIRM, SECONDS_BETWEEN_READS, SECONDS_GONE, STEP_IN_SECONDS
-from .rows import changed_status, has_row, initial_status, is_complete
+from .reads import can_refresh, is_complete, is_stale
+from .rows import changed_status, has_row, initial_status
 from .said import Said, are_new
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ class WordTrap:
     _confirmed: int = field(default=0, init=False)              # reads in a row without the words that have to go
     _news: list[str] = field(default_factory=list, init=False)
     _gone_since: float | None = field(default=None, init=False)
+    _consecutive_stale: int = field(default=0, init=False)
 
     def begin(self, before: Snapshot, *, is_known: bool, has_acted: bool) -> Outcome | None:
         """Take in the screen the wait was planned on; an outcome when there is nothing to wait for.
@@ -46,6 +48,7 @@ class WordTrap:
             is_known: Whether the planner was told that the words are there, so that only a new text counts.
             has_acted: Whether what a line of the same reply did may still be arriving: it is no news.
         """
+        original = before
         if has_acted:
             settled = self._settled(before)
             if self.pace.stopped():
@@ -53,9 +56,16 @@ class WordTrap:
             if not is_same_window(before, settled):
                 return Outcome(Ending.LOST)
             before = settled
-        if not is_complete(before):
+
+        if can_refresh(before):
+            self._before = before
+            return None
+        if not is_complete(before, original):
             return Outcome(Ending.UNCLEAR)
 
+        return self._baseline(before, is_known=is_known and not is_stale(original))
+
+    def _baseline(self, before: Snapshot, *, is_known: bool) -> Outcome | None:
         self._before, self._said_before = before, Said.by(before, self.mode)
         row = self.words.row if self.mode is Mode.WORDS else None
         if row and has_row(before, row[0]):
@@ -68,8 +78,9 @@ class WordTrap:
         else:
             self._had_words = self._said_before.with_words(self.words, self.mode)
 
-        is_already = not self._had_words if self.mode is Mode.GONE else bool(self._had_words)
-        if not self.words or is_already and not is_known:
+        if self.mode is Mode.GONE and not self._had_words:
+            return Outcome(Ending.ALREADY)
+        if not self.words or (self.mode is not Mode.GONE and self._had_words and not is_known):
             return Outcome(Ending.ALREADY, tuple(self._had_words))
 
         return None
@@ -81,18 +92,21 @@ class WordTrap:
         while not self.pace.stopped():
             read_at = clock()
             if read_at >= deadline:
-                return Outcome(Ending.NEVER)
+                break
             outcome = self._look()
             if outcome and outcome.ending in (Ending.LOST, Ending.STOPPED):
                 return outcome
             if clock() >= deadline:
-                return Outcome(Ending.NEVER)
+                break
             if outcome is not None:
                 return outcome
 
             self._rest(read_at, clock() - read_at, deadline)
 
-        return Outcome(Ending.STOPPED)
+        if self.pace.stopped():
+            return Outcome(Ending.STOPPED)
+
+        return Outcome(Ending.UNCLEAR if is_stale(self._before) else Ending.NEVER)
 
     def _settled(self, before: Snapshot) -> Snapshot:
         """The first read that says the same as the one before it."""
@@ -109,7 +123,11 @@ class WordTrap:
 
     def _rest(self, read_at: float, spent: float, deadline: float = float("inf")) -> None:
         """Let the app work: at most half of the time goes to reading it, however slow it answers."""
-        until = min(deadline, read_at + max(SECONDS_BETWEEN_READS, 2 * spent))
+        interval = max(SECONDS_BETWEEN_READS, 2 * spent)
+        if self._consecutive_stale:
+            # Shift the next read off a repeating redraw without locking onto another period.
+            interval += STEP_IN_SECONDS / self._consecutive_stale
+        until = min(deadline, read_at + interval)
         remaining = until - self.pace.clock()
         while remaining > 0 and not self.pace.stopped():
             step = min(STEP_IN_SECONDS, remaining)
@@ -122,9 +140,13 @@ class WordTrap:
             return Outcome(Ending.STOPPED)
         if now is not None and not is_same_window(self._before, now):
             return Outcome(Ending.LOST)
-        if now is None or not is_complete(now):
+
+        self._consecutive_stale = self._consecutive_stale + 1 if now is not None and is_stale(now) else 0
+        if now is None or not is_complete(now, self._before):
             self._confirmed = 0
             return None
+        if is_stale(self._before):
+            return self._baseline(now, is_known=False)
 
         row = self.words.row if self.mode is Mode.WORDS else None
         if row and (has_row(self._before, row[0]) or has_row(now, row[0])):

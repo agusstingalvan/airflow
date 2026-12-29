@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-from ..desktopstate.guard import recorded_revision
 from ..snapshot import Snapshot
 from .words import AwaitedWords
-
-INCOMPLETE = ("error", "truncated", "unread", "failed", "depth_capped", "children_dropped")
 
 
 def has_row(snapshot: Snapshot, name: str) -> bool:
@@ -13,17 +10,6 @@ def has_row(snapshot: Snapshot, name: str) -> bool:
         return True
 
     return any(row and row[0].casefold() == name for row in snapshot.status_rows)
-
-
-def is_complete(snapshot: Snapshot) -> bool:
-    """Only a complete, stable read can show disappearance or a unique match."""
-    recorded = recorded_revision(snapshot)
-    window = snapshot.stats.get("window") or {}
-
-    if (recorded and recorded.is_stale) or snapshot.stats.get("error"):
-        return False
-
-    return not any(window.get(key) for key in INCOMPLETE)
 
 
 def initial_status(snapshot: Snapshot, words: AwaitedWords) -> list[str] | None:
