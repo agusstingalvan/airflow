@@ -4,6 +4,7 @@ import pytest
 
 from benchmark.desktop import delegate
 from runtime.conversation import Conversation
+from runtime.moving import telling
 from runtime.pictureencoding import Picture
 from runtime.plandispatch import PlanCall, open_plan
 from runtime.request import user_message
@@ -49,7 +50,7 @@ def test_a_new_exchange_retains_the_document_restrictions() -> None:
 
 def test_short_visual_plan_preserves_only_the_local_guidance_and_picture_note() -> None:
     planner = Planner(["done"])
-    picture = Picture("data:", 1, 100, 100, 1)
+    picture = Picture("data:", 1, 100, 100, 1, motion_note=telling.MOVES)
     plan, _ = open_plan(PlanCall(planner, "en", PROMPT, Snapshot({}), [], document_notes(), picture,
                                   "short", None, None, None, True))
     list(plan)
@@ -58,3 +59,4 @@ def test_short_visual_plan_preserves_only_the_local_guidance_and_picture_note() 
     assert any(LOCAL in note for note in notes)
     assert PAGE_TEXT not in notes
     assert picture.note() in notes
+    assert telling.is_told(notes)
