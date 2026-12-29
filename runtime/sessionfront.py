@@ -1,23 +1,20 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from typing import TYPE_CHECKING, Protocol
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-from . import axtree, busycontrol, fast, savedialog
+from . import axtree, busycontrol, callrecord, documentview, fast, savedialog
 from .desktopstate.guard import StructuralGuard, record_revision
 from .pagenote import CONTROLS_PAGE_NOTE, page_note
 from .progress.traversal import Traversal
 from .session_policy import takes_conversation
+from .sessionevents import SessionEvents, TurnObserver as TurnObserver
 from .session_types import FrontContext, Report
 
 if TYPE_CHECKING:
-    from .actions import Action
     from .answerrequest import AnswerRequest
     from .conversation import Conversation
-    from .pictureencoding import Picture
-    from .result import Result
     from .plandispatch import Planner
     from .revision import Revision, Ticket
     from .screencache import ScreenCache, Watch
@@ -38,14 +35,7 @@ def _is_whole(snapshot: axtree.Snapshot) -> bool:
     return snapshot.binding is not None and not snapshot.context_menu and not is_cut
 
 
-class TurnObserver(Protocol):
-    def observe(self, snapshot: axtree.Snapshot, picture: Picture | None) -> bool: ...
-
-    def dispatched(self, action: Action, outcome: Result, snapshot: axtree.Snapshot) -> None: ...
-
-
-class SessionFront:
-    observer: TurnObserver | None = None
+class SessionFront(SessionEvents):
     reader: object
     brain: object
     watches: ScreenCache | None
@@ -55,27 +45,6 @@ class SessionFront:
     monotonic: Callable[[], float]
     _stayed_disabled: busycontrol.Handles = ()
     asked_ahead: Planner | None = None       # answers the first turn of a request that was asked while it was said
-
-    _boundary: Callable[[axtree.Snapshot, Action | None], bool] | None = None
-
-    @contextmanager
-    def restricted_to(self, boundary: Callable[[axtree.Snapshot, Action | None], bool],
-                      observer: TurnObserver | None = None) -> Iterator[None]:
-        """Apply a document policy through every turn and any recovery attempt."""
-        if self._boundary is not None:
-            raise RuntimeError("This session already has a document policy")
-        self._boundary, self.observer = boundary, observer
-        try:
-            yield
-        finally:
-            self._boundary, self.observer = None, None
-
-    def _outside(self, report: Report, snapshot: axtree.Snapshot, action: Action | None = None) -> bool:
-        if self._boundary is None or self._boundary(snapshot, action):
-            return False
-
-        report.stopped = True
-        return True
 
     def _stop_if_requested(self, report: Report) -> bool:
         """Mark the report stopped and return whether the stop key is held."""
@@ -127,7 +96,7 @@ class SessionFront:
         """The app in front; while its watch is listening, its last read is given again when
         nothing can have changed since (runtime/reuse.py), at no cost."""
         if self._boundary is not None:
-            return self._read_recorded(lambda: axtree.capture(self.reader, menus=False))
+            return self._read_recorded(lambda: documentview.read(self.reader))
         if isinstance(heard, Traversal):
             return self._read_recorded(
                 lambda: axtree.capture(self.reader, menus=False, document=heard.goal.document_scroll))
@@ -151,6 +120,8 @@ class SessionFront:
         return reuse.with_menus(self.reader, still) if guard.is_current() else self._read_front(heard)
 
     def _window_only(self) -> axtree.Snapshot:
+        if self._boundary is not None:
+            return self._read_recorded(lambda: documentview.read(self.reader, quick=True))
         return self._read_recorded(
             lambda: axtree.capture(self.reader, menus=False, max_nodes=600, budget_s=0.4))
 
@@ -198,7 +169,8 @@ class SessionFront:
             said = f"In front: {app.get('name', '')}" + (f" - page {url}" if url else "")
         else:
             said = f"In front: {app.get('name', '')}" + (f" - window \"{snap.window[:80]}\"" if snap.window else "") + (f" - page {url}" if url else "")
-        said += self._browser_note()
+        if self._boundary is None:
+            said += self._browser_note()
         try:                                           # known before any date field is on screen: a plan is often written whole
             from . import keys
             order = keys.date_order()
@@ -267,3 +239,15 @@ class SessionFront:
         title = str(got.get("title") or "")
         text = str(got["text"])
         return page_note(title, text), [title, text]
+
+    def _known_cost(self, report: Report) -> float:
+        return callrecord.cost_so_far(report, self.brain.last if getattr(self.brain, "cloud", False) else None)
+
+    def _account(self, rep: Report) -> None:
+        c = self.brain.last
+        if c is None or (rep.brain_calls and rep.brain_calls[-1].get("_id") == id(c)):
+            return
+        callrecord.count_earlier_calls(rep, getattr(self.brain, "earlier", ()))
+        callrecord.record_call(rep, c)
+        if getattr(self.brain, "cloud", False):
+            callrecord.count_cloud_call(rep, c)

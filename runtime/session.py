@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 
-from . import axtree, chainfollow, clickmark, dictated, historyprivacy, longtask, look as looking
+from . import axtree, chainfollow, clickmark, dictated, documentview, historyprivacy, longtask, look as looking
 from . import briefing, onwatch, planhints, plandispatch, replanwait, resultline, roundpicture, settling, surface
 from . import callrecord, diagnostics, environment, fast, otherside, routing, target as command_target, vision
 from .appnotes import select
@@ -46,6 +46,7 @@ from .session_policy import load_app_notes, load_waits as _waits, log_fields, re
 from .session_policy import keep_words as keep_words, public_action_line as public_action_line
 from .session_policy import redact_line as redact_line, refuses_unmasked, should_read_pixels as should_read_pixels
 from .session_types import FrontContext as FrontContext, Report
+from .sessionevents import DocumentStep, elapsed_ms as _elapsed_ms
 from .sessionfront import SessionFront, not_answering
 from .taskends import Ending, TaskEnds
 from .turnwaits import TurnWaits
@@ -71,10 +72,6 @@ def watches() -> object | None:
                 made = None
         _WATCHES.append(made)
     return _WATCHES[0]
-
-
-def _elapsed_ms(start: float) -> float:
-    return round((time.perf_counter() - start) * 1e3, 1)
 
 
 class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, ResumedSession):
@@ -226,6 +223,8 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     break
                 if not traversal and not shown_instead and should_read_pixels(snap, look, is_dry_run):
                     self._augment_vision(snap, ocr_cache)
+                    if self._boundary is not None:
+                        snap = documentview.within_page(snap)
                 else:
                     ocr_cache.clear()
                 if self._stop_if_requested(rep):
@@ -243,7 +242,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                 where = self._where(snap, cloud, front) if takes_notes else ""
                 page_notes = reads.turn_notes(controls=controls)
                 app_given = select.for_app(app_notes, snap) + (brief.notes(snap) if sees else [])
-                given = ([where] if where else []) + page_notes + app_given + self._learned_notes(snap)
+                given = [note for note in (where, self._document_note) if note] + page_notes + app_given + self._learned_notes(snap)
                 if cloud and takes_notes:
                     given += planhints.planner_notes(budget, rep, rounds) + (watch.notes() if sees else [])
                 given += recall.notes(RecallTurn(bundle_id=str((snap.app or {}).get("bundle_id") or ""),
@@ -330,7 +329,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                         planner_picture = motion.first_look(planner_picture, routing.activity_like(transcript, lang))
                 if self._outside(rep, snap):
                     break
-                if self.observer is not None and not self.observer.observe(snap, picture):
+                if not self._observed(snap, picture, planner_picture):
                     rep.stopped = True
                     break
                 debug.plan(rounds, planning=not drafted and traversal is None)
@@ -342,21 +341,29 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                 reply, picture_available = next_reply(reply, self.generation, snap), picture is not None
                 plan = request.suggestions(reply.once(turns.lines(plan, budget.automatic)), picture.element_id if picture else None)
                 plan = mishaps.lines(words.lines(motion.lines(brief.jottings.lines(plan), history)))
+                plan = self._checked_lines(plan) if self._boundary is not None else plan
                 held = []                           # (a line read ahead, the screen read it was checked on)
                 while True:
                     action, bound = held.pop() if held else (next(plan, None), reply.generation)
                     if action is None:
                         break
                     if ran >= chain_limit:
+                        self._discard(action, "loop")
                         replan = True
                         break
-                    if self._stop_if_requested(rep) or self._outside(rep, snap, action):
+                    if self._boundary is not None and (action.kind or is_stale(action, bound, self.generation)):
+                        if current := DocumentStep(reply.planned(action), snap, last_run).bind(action):
+                            action, bound = current, self.generation
+                    if self._stop_if_requested(rep) or self._outside(rep, snap, action, history, t0):
+                        got_any = replan = not rep.stopped
                         break
                     elapsed, cost = time.perf_counter() - t_start, self._known_cost(rep)
                     if budget.is_spent(elapsed, cost):
+                        self._discard(action, "budget")
                         rep.note = rep.error = budget.spent_note(elapsed, cost)
                         break
                     if self._was_superseded(ticket):
+                        self._discard(action, "superseded")
                         rep.not_run(action.line(), SUPERSEDED_LINE, _elapsed_ms(t0))
                         rep.stopped = True              # nothing more is done for words that are not the request
                         break
@@ -381,6 +388,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                         replan = watch.sends_back_done(has_acted=ran > 0) or declare_done(early_done)
                         break
                     if not may_run(action):
+                        self._discard(action, "not_allowed")
                         rep.not_run(action.line(), NOT_ALLOWED_LINE, _elapsed_ms(t0))
                         break
                     if action.verb == "long":
@@ -461,6 +469,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                         revived = (followed(reply.planned(action), snap, action)
                                    or keep_point_line(PointLine(action, reply.snapshot, snap, picture, pictures), last_run))
                         if revived is None:
+                            self._discard(action, "generation")
                             rep.drop_stale(action.line(), _elapsed_ms(t0), history, ("generation", STALE_READ))
                             debug.rejected(action.verb, STALE, "generation")
                             replan = not progress or progress.missed(action)
@@ -470,6 +479,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     key = repeat_key(action, target.label if target is not None else None)
                     again = key == previous or (action.target is None and action.line() in history)
                     if progress and not progress.can_run(action, snap):
+                        self._discard(action, "loop")
                         replan = not rep.error
                         break
                     if (cloud or traversal) and budget.reached_step_limit(len(rep.actions), self.max_steps):
@@ -491,6 +501,7 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                         rep.stopped = True
                         break
                     if checked is None:
+                        self._discard(action, visual.reason)
                         if pictures is not None:
                             pictures.discard_reuse()
                         rep.drop_stale(action.line(), _elapsed_ms(t0), history, (visual.reason, why_stale(visual.reason)))
@@ -500,7 +511,8 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
                     rep.stale_kept += int(checked is not snap)
                     self.generation += int(checked is not snap)     # the rest of the reply names the older numbers
                     action, snap = located(action, snap, checked), checked
-                    if self._outside(rep, snap, action):
+                    if self._outside(rep, snap, action, history, t0):
+                        got_any = replan = not rep.stopped
                         break
                     held_result = already_held(action, snap)
                     res = mishaps.ran(held_result or self.ex.run(action, snap, lang, **motion.terms(at_once)))
@@ -658,18 +670,6 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
         self._settle_seconds.append(spent)
 
         return fresh
-
-    def _known_cost(self, report: Report) -> float:
-        return callrecord.cost_so_far(report, self.brain.last if getattr(self.brain, "cloud", False) else None)
-
-    def _account(self, rep: Report) -> None:
-        c = self.brain.last
-        if c is None or (rep.brain_calls and rep.brain_calls[-1].get("_id") == id(c)):
-            return
-        callrecord.count_earlier_calls(rep, getattr(self.brain, "earlier", ()))
-        callrecord.record_call(rep, c)
-        if getattr(self.brain, "cloud", False):
-            callrecord.count_cloud_call(rep, c)
 
     def _write(self, rep: Report) -> None:
         self.record_judging(rep)
