@@ -183,7 +183,7 @@ def test_document_guidance_offers_a_permitted_fresh_view_instead_of_page_text() 
     delegate(session, PROMPT, lambda: True, tab=TAB)
 
     guidance = " ".join(planner.turns[0]["notes"])
-    assert "read is unavailable" in guidance and "use look" in guidance
+    assert "open, menu and read are unavailable" in guidance and "use look" in guidance
     assert session.ex.ran == ["press #1"]
 
 

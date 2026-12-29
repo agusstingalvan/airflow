@@ -12,6 +12,7 @@ from .closer import points
 from .conversation import Conversation
 from .look import Picture
 from .progress.traversal import Traversal
+from .standing import document_guidance
 
 
 class Planner(Protocol):
@@ -58,7 +59,7 @@ def open_plan(call: PlanCall) -> tuple[Iterator[Action], list[Action] | None]:
 
 def _sight_plan(call: PlanCall, picture: Picture, short_prompt: str) -> Iterator[Action]:
     return call.planner.plan(call.lang, call.transcript, looking.alone(call.snapshot, picture), call.told,
-                             [picture.note()], picture=picture.data_url, system=short_prompt)
+                             [picture.note(), *document_guidance(call.given)], picture=picture.data_url, system=short_prompt)
 
 
 def _ordinary_plan(call: PlanCall) -> Iterator[Action]:

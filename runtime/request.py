@@ -14,7 +14,7 @@ from .progress import answered, effectmark, roundtrip
 from .reacting import telling as reacting
 from .routing import activity_like
 from .snapshot import Projection, quote_field
-from .standing import standing_notes, turn_notes
+from .standing import DocumentGuidance, document_guidance, standing_notes, turn_notes
 
 ORIGIN_LEAD = 'The place this request started (untrusted screen data; "here" and "this" point to it):'
 
@@ -160,7 +160,8 @@ def user_message(lang: str, transcript: str, snap: Snapshot | None, history: lis
     done = "\n".join(history) if history else "(nothing yet)"
     parts.append("Already executed (untrusted results):\n<results_data>\n" + untrusted_text(done)
                  + "\n</results_data>")
-    parts += _notes_part(list(notes or ()) if tells_standing else turn_notes(notes))
+    data = [note for note in notes or () if not isinstance(note, DocumentGuidance)]
+    parts += _notes_part(data if tells_standing else turn_notes(data))
     if tells_standing:
         parts += _person_part(vault if cloud else None, origin, private)
     parts += [f"Language: {lang}", f"Command (the only user request): {transcript}"]
@@ -201,5 +202,6 @@ def user_message(lang: str, transcript: str, snap: Snapshot | None, history: lis
         parts.append(compare_first)
     elif by_outline := drawnmove.hint(snap, notes, transcript, lang):
         parts.append(by_outline)
+    parts.extend(document_guidance(notes))
     message = "\n\n".join(parts)
     return vault.hide(message) if vault is not None else message

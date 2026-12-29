@@ -14,6 +14,7 @@ from .result import Result
 from .revision import followed, is_same_one, is_same_window
 from .session_types import Report
 from .snapshot import Element, Snapshot
+from .standing import DocumentGuidance
 from .wordwait.reads import is_complete
 from .world.controls import is_shown, resolve
 
@@ -95,7 +96,7 @@ class SessionEvents:
         """Apply a document policy through every turn and any recovery attempt."""
         if self._boundary is not None:
             raise RuntimeError("This session already has a document policy")
-        self._boundary, self.observer, self._document_note = boundary, observer, instructions
+        self._boundary, self.observer, self._document_note = boundary, observer, DocumentGuidance(instructions)
         try:
             yield
         finally:

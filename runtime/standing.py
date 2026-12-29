@@ -7,6 +7,15 @@ class StandingNote(str):
     """A note that stays the same from turn to turn of a task, so a cloud model may read it from its cache."""
 
 
+class DocumentGuidance(str):
+    __slots__ = ()
+
+
+def document_guidance(notes: Iterable[str] | None) -> list[str]:
+    """Keep locally supplied constraints separate from identically worded page data."""
+    return [note for note in notes or () if isinstance(note, DocumentGuidance)]
+
+
 def standing_notes(notes: Iterable[str] | None) -> list[str]:
     """The notes that stay the same in every turn."""
     return [note for note in notes or () if isinstance(note, StandingNote)]
