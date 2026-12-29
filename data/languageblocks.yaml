@@ -42,6 +42,7 @@ optional:
   - activity
   - awaited
   - commands
+  - calendar
   - objective_separator
   - quantities
   - described_goals

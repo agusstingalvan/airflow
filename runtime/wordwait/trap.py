@@ -85,7 +85,7 @@ class WordTrap:
 
         return None
 
-    def spring(self, longest_in_seconds: float) -> Outcome:
+    def spring(self, longest_in_seconds: float, *, allowance: Callable[[], float] | None = None) -> Outcome:
         """Read the window again and again until the words come, something else does or the time is up."""
         clock = self.pace.clock
         deadline = clock() + longest_in_seconds
@@ -96,6 +96,8 @@ class WordTrap:
             outcome = self._look()
             if outcome and outcome.ending in (Ending.LOST, Ending.STOPPED):
                 return outcome
+            if allowance is not None:
+                deadline = min(deadline, clock() + allowance())
             if clock() >= deadline:
                 break
             if outcome is not None:

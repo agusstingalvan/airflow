@@ -1763,3 +1763,13 @@ quantities:
   confirmed: [confirmado, confirmados, completado, completados, entregado, entregados]
   pending: [pendiente, pendientes, en cola]
   between: '(?:unidades? de )?'
+calendar:
+  months: [ene, feb, mar, abr, may, jun, jul, ago, sep, oct, nov, dic]
+  full_months: [enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre]
+  date: '\b(?P<day>\d{1,2}) (?:de )?(?P<month>[a-z]+) (?:de )?(?P<year>\d{4})\b'
+  zones:
+    UTC: [utc, gmt]
+    America/Los_Angeles: [pt, del pacífico, hora del pacífico, pacífico]
+    America/New_York: [et, hora del este]
+    America/Argentina/Buenos_Aires: [art, hora argentina, hora de buenos aires]
+    Europe/Madrid: [hora de madrid]

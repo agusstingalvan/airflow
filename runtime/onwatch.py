@@ -25,6 +25,8 @@ QUICK_READ = "quick"
 NEVER = inf
 NO_BACKOFF = 1.0
 CLOCK_SECONDS = 5.0
+ACTION_RESERVE_SECONDS = 2.0
+MINIMUM_POLL_SECONDS = 0.25
 LOOKS_AT_FLICKERS = 4       # in a row: over 40 recorded tasks nobody acted after more of them with nothing new
 
 _HOUR = re.compile(r"\b\d{1,2}:\d{2}\b")
@@ -51,6 +53,7 @@ class Watch:
         self._sightings = Sightings(budget.clock)
         self._advice = Advice(budget.clock)
         self._deadline = Deadline(budget.clock)
+        self._ceiling = WAIT_CEILING_SECONDS
 
     def waits(self, action: Action, snapshot: Snapshot, *, has_acted: bool) -> bool:
         """Take in a wait of the planner, which goes on watch when it says what it waits for, or at which place.
@@ -74,7 +77,7 @@ class Watch:
         if not (self.is_on or starts):
             return False
         if starts:
-            self._begin(f"{progress.report.transcript} {action.awaited}")
+            self._begin(progress.report.transcript if _HOUR.search(progress.report.transcript) else action.awaited)
             progress.goes_on_watch()
         if starts or has_acted and says_what:
             self._source.begin(action, snapshot)
@@ -99,7 +102,19 @@ class Watch:
             if reader == TURN_READ:
                 self._source.see(snapshot)
             self._sightings.see(reader, snapshot)
-            self._deadline.see(snapshot.texts)
+            self._deadline.see(snapshot.document_texts())
+            self._reserve_time()
+
+    def _reserve_time(self) -> None:
+        remaining = self._deadline.remaining()
+        if remaining is None or remaining < -ACTION_RESERVE_SECONDS:
+            self.budget.limits["wait_ceiling_s"] = self._ceiling
+            return
+
+        allowance = max(MINIMUM_POLL_SECONDS, remaining - ACTION_RESERVE_SECONDS)
+        self.budget.limits["wait_ceiling_s"] = min(self._ceiling, allowance)
+        if self.budget.is_waiting_for_other_side():
+            self.budget.wait_deadline_s = min(self.budget.wait_deadline_s, self.budget.clock() + allowance)
 
     def notes(self) -> list[str]:
         """How long the watch has lasted, what came and went and what to do in it, for the planner's next turn."""
@@ -109,6 +124,9 @@ class Watch:
         note = "\n".join(filter(None, (self._sightings.note(), self._deadline.note())))
 
         advice = self._source.advice() or self._advice.current(self._sightings.quiet_seconds())
+        left = self._deadline.remaining()
+        if left is not None and -ACTION_RESERVE_SECONDS <= left <= self._ceiling + ACTION_RESERVE_SECONDS:
+            advice = "Check the original time condition now. Leave time for the action and verification. " + advice
         has_to_decide = self._has_to_decide(advice)
         self._is_quiet = self._is_declared and not has_to_decide
 
@@ -164,6 +182,7 @@ class Watch:
         if _HOUR.search(said):
             ceiling = min(ceiling, float(limits.get("watch_clock_s", CLOCK_SECONDS)))
 
+        self._ceiling = ceiling
         self.budget.limits = {**limits, "rounds": self.budget.longest_s, "wait_backoff": NO_BACKOFF,
                               "wait_budget_s": NEVER, "idle_waits": NEVER, "wait_ceiling_s": ceiling}
         self.budget.long = False

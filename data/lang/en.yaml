@@ -1537,3 +1537,14 @@ quantities:
   confirmed: [confirmed, completed, filled, delivered]
   pending: [pending, outstanding, queued]
   between: '(?:units? of )?'
+calendar:
+  months: [jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec]
+  full_months: [january, february, march, april, may, june, july, august, september, october, november, december]
+  date: '\b(?P<month>[a-z]+)\s+(?P<day>\d{1,2}),?\s+(?P<year>\d{4})\b'
+  zones:
+    UTC: [utc, gmt]
+    America/Los_Angeles: [pt, pacific, pacific time]
+    America/New_York: [et, eastern, eastern time]
+    America/Chicago: [ct, central time]
+    America/Denver: [mt, mountain time]
+    Europe/London: [london time]

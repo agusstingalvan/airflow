@@ -86,14 +86,15 @@ class WordWaits:
                         lambda: self._read(now))
         is_known = self._kept is not None and self._kept.was_there and self._kept.wait.line() == action.line()
         self._kept = None
-        longest = float(self.budget.limits.get("wait_ceiling_s", LONGEST_IN_SECONDS))
+        longest = self._allowance()
         self._planned = None
         if planned is not None and not is_same_window(planned, now):
             outcome = Outcome(Ending.LOST)
         elif planned is not None and recorded_revision(planned) and not recorded_revision(now):
             outcome = Outcome(Ending.UNCLEAR)
         else:
-            outcome = trap.begin(now, is_known=is_known, has_acted=has_acted) or trap.spring(longest)
+            outcome = trap.begin(now, is_known=is_known, has_acted=has_acted) or trap.spring(
+                longest, allowance=self._allowance)
 
         if self.observer is not None:
             duration_ms = round((self.pace.clock() - began) * 1000, 1)
@@ -114,6 +115,9 @@ class WordWaits:
         self.history.extend(NOT_RUN.format(line=_with_its_control(line, planned)) for line in left)
 
         return None
+
+    def _allowance(self) -> float:
+        return float(self.budget.limits.get("wait_ceiling_s", LONGEST_IN_SECONDS))
 
     def _read(self, original: Snapshot) -> Snapshot:
         now = self.read()
