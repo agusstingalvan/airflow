@@ -40,6 +40,7 @@ class _Words:
     fillers: tuple[tuple[str, ...], ...]
     modes: ModeNames
     danger: frozenset[str]
+    state_condition: str
     negated_reply: str
     dangerous_reply: str
     partial_reply: str
@@ -107,6 +108,7 @@ def _known_words(code: str) -> _Words:
         modes=ModeNames.of({key: tuple(phrase for pack in _base_packs().values() for phrase in _phrases(pack["modes"][key]))
                             for key in ("names", "switches", "openers", "closers")}, fillers),
         danger=collect_words("danger") | labels,
+        state_condition=lang.document(code).get("state_condition", "") if code in available else "",
         negated_reply=replies["negated"],
         dangerous_reply=replies["dangerous"],
         partial_reply=replies["partial"],
@@ -234,6 +236,17 @@ def guard(text: str, code: str) -> Guard:
     return Guard(holds, reply=known.negated_reply if holds else "")
 
 
+def _is_state_condition(tokens: tuple[re.Match[str], ...], text: str, known: _Words) -> bool:
+    if not known.state_condition or known.negators.occurs_in(_folded(tokens)):
+        return False
+
+    clause = text[tokens[0].start():tokens[-1].end()]
+    if not re.search(known.state_condition, clause):
+        return False
+
+    return sum(word in known.danger for word in _folded_words(text)) == 1
+
+
 def asks_within_limits(text: str, code: str) -> bool:
     """Whether the words ask for something and also forbid something else, so nothing is taken back.
 
@@ -247,10 +260,12 @@ def asks_within_limits(text: str, code: str) -> bool:
 
     asked: list[str] = []
     forbidden: list[str] = []
-    for clause in _clauses(text, known):
-        request, limit = _request_and_limit(clause, known)
+    for tokens in _clause_tokens(text, known):
+        request, limit = _request_and_limit(_folded(tokens), known)
         if forbidden and not known.danger.isdisjoint(request):
-            return False
+            if not asked or not _is_state_condition(tokens, text, known):
+                return False
+
         asked.extend(request)
         forbidden.extend(limit)
 

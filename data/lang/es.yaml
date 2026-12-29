@@ -8,6 +8,8 @@ voice:
   rate: 190
   names: [Diego, Paulina, "Mónica"]
 routing_fallback: true
+# A clause-final description of a state, distinct from a command using the same word.
+state_condition: '\b(?:si|cuando|mientras) la [^\W\d_]+ est(?:á|é) vacía\Z'
 stt:
   # Streaming engine with no hold and padding frames (Earlybird recipe "tiny-nohold-pad")
   engine: moonshine_stream

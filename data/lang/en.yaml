@@ -7,6 +7,8 @@ voice:
   rate: 190
   names: ["Samantha", "Alex"]
 routing_fallback: true
+# A clause-final description of a state, distinct from a command using the same word.
+state_condition: '\b(?:if|when|once|while|until) the [^\W\d_]+ (?:is|are) empty\Z'
 stt:
   engine: earlybird
   model: sahilmahendrakar/Earlybird-29M
