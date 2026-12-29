@@ -78,10 +78,10 @@ def verify(folder: Path) -> dict[str, object]:
     return frozen
 
 
-def task_lock() -> dict[str, object]:
+def task_folder() -> Path:
     """Use only the lock explicitly passed by the run command."""
     folder = os.getenv("AIRFLOW_BENCH_FOLDER")
     if not folder or not Path(folder).is_absolute() or sys.platform != "darwin":
         raise ValueError("Use the macOS preflight and launcher.")
 
-    return verify(Path(folder))
+    return Path(folder)

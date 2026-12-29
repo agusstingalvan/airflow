@@ -5,6 +5,23 @@ runs in a private folder outside the checkout. Use one dedicated macOS account w
 data, one Google Chrome guest window at 100% zoom, no split view and no other tabs. Give the
 terminal Accessibility, Screen Recording and Input Monitoring. Keep Chrome and macOS unchanged.
 
+## One USD 15 budget for the entire series
+
+Create one dedicated [OpenRouter inference key](https://openrouter.ai/settings/keys) with a USD 15
+credit limit and **no reset**. Use OpenRouter credits without external provider keys (BYOK).
+Save it in Airflow under Settings > Providers in the dedicated Mac account. Unset
+`OPENROUTER_API_KEY`. Keep this key and its limit unchanged for all three passes and retries.
+Do not share it with another process. Each charge draws on the same provider limit, including
+judge calls and charges for interrupted tasks. Lower Airflow limits still apply.
+
+Preflight, each launch and each task check [the key](https://openrouter.ai/api/v1/key) before
+inference. The shared balance comes from OpenRouter, so restarting the launcher cannot reset it.
+The private `budget.sha256` binds the original key locally and stays out of exports. Unverifiable
+limits, another key, periodic resets, a cap over USD 15 or USD 0.50 or less remaining block a new
+task. Within a task OpenRouter enforces the limit. A payment refusal stops the agent. Provider
+accounting may lag pending requests. Inspect the remaining key allowance between runs with
+`.venv/bin/python -m benchmark.realtimebench.budget "$HOME/realtime-bench"`.
+
 ## Prepare once
 
 Use Airflow's saved OpenRouter account, Act mode, the default judge model and pictures on every
@@ -22,13 +39,13 @@ before creating a run. From the checkout, run the following commands and return 
 the eight-second countdown.
 
 ```bash
-.venv/bin/python -m pytest -q tests/benchmarks/test_{flash,evidence,desktop,tab}.py
+.venv/bin/python -m pytest -q tests/benchmarks/test_{budget,flash,evidence,desktop,tab}.py
 .venv/bin/python -m benchmark.realtimebench.prepare "$HOME/realtime-bench"
 ```
 
 Preflight verifies the launcher, checkout, local policy, permissions and account availability.
 It captures one verified setup page, tests the asynchronous crop and write, discards that image
-and creates `freeze.json` once. It posts no input and makes no model call. It cannot verify credit,
+and creates `freeze.json` once. It posts no input and makes no model call. It cannot verify account funding,
 the remote model endpoint, or the live task verdict. The resolution is Chrome window width and
 height in points and the capture scale. Browser zoom remains a manual check.
 

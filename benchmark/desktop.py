@@ -11,7 +11,8 @@ from subprocess import CalledProcessError
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from benchmark.realtimebench.freeze import task_lock
+from benchmark.realtimebench.budget import guard
+from benchmark.realtimebench.freeze import task_folder, verify
 from benchmark.realtimebench.record import KEYS, Recorder
 from benchmark.realtimebench.routing import pin_planner
 from runtime import axtree, negation, surface, target
@@ -183,8 +184,9 @@ class DesktopCommand(CommandLine):
     def _dispatch_text(self, live: LiveCommand, language: str) -> int:
         try:
             try:
-                pin_planner(live.cloud.brain if live.cloud else None)
-            except ValueError as error:
+                brain = pin_planner(live.cloud.brain if live.cloud else None)
+                guard(task_folder(), brain, live.ex.stop.set)
+            except (OSError, ValueError) as error:
                 print(f"{HALT}: {error}", file=sys.stderr)
                 return 2
 
@@ -203,7 +205,7 @@ class DesktopCommand(CommandLine):
         live.cloud.log = trace_action
         if os.environ.get("AIRFLOW_EVIDENCE") == "1":
             try:
-                report = recorded(live.cloud, self.arguments.text, tab, Path.cwd() / "evidence", task_lock())
+                report = recorded(live.cloud, self.arguments.text, tab, Path.cwd() / "evidence", verify(task_folder()))
             except (OSError, ValueError, CalledProcessError) as error:
                 print(f"{HALT}: evidence setup failed ({error})", file=sys.stderr)
                 return 2

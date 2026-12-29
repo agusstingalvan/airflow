@@ -7,6 +7,7 @@ import re
 import sys
 from pathlib import Path
 
+from .budget import account
 from .freeze import AGENT, ROOT, verify
 
 RUN = re.compile(r"https://(?:www\.)?realtimeagents\.org/arena/run/[0-9a-f]{16}/?#watch=[0-9a-f]{48}")
@@ -18,6 +19,7 @@ def launch(folder: Path) -> None:
         raise ValueError("Use a private terminal on the prepared Mac.")
 
     verify(folder)
+    account(folder)
     address = getpass.getpass("Paste the private run URL including #watch= and press Return: ")
     if not RUN.fullmatch(address):
         raise ValueError("Expected an official Realtime-Bench run URL.")

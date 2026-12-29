@@ -14,6 +14,7 @@ from runtime import axtree, host, look, providers
 from runtime.picturebudget import PictureBudget
 from runtime.picturescreen import PictureScreen
 
+from .budget import BINDING, account
 from .freeze import LOCK, configuration, resolution
 from .record import Recorder
 
@@ -63,9 +64,12 @@ def prepare(folder: Path) -> None:
     if not provider or not provider.usable():
         raise ValueError("Configure the OpenRouter account on this Mac.")
 
+    digest = account(folder, prepare=True)
     print("Bring the Chrome guest window with https://realtimeagents.org/test/ to the front in 8 seconds.", flush=True)
     time.sleep(8)
     frozen["resolution"] = check_capture(folder)
+    with (folder / BINDING).open("x", encoding="ascii") as binding:
+        binding.write(digest)
     with (folder / LOCK).open("x", encoding="utf-8") as output:
         json.dump(frozen, output, indent=2, sort_keys=True)
     print(f"Preflight passed. Window width, height and scale {frozen['resolution']}")

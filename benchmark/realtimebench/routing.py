@@ -25,7 +25,7 @@ def pin_policy(saved: Policy) -> Policy:
                   limit_cents=saved.limit_cents, alert_percent=saved.alert_percent)
 
 
-def pin_planner(planner: object) -> None:
+def pin_planner(planner: object) -> ChatBrain:
     """Restrict the dedicated desktop process before planning, even without evidence enabled."""
     if not isinstance(planner, VisualDispatch) or not isinstance(planner.primary, ChatBrain):
         raise ValueError("A visual OpenRouter planner is required.")
@@ -38,3 +38,4 @@ def pin_planner(planner: object) -> None:
     primary.is_latency_routed = False
     planner.primary = primary
     planner.controls = replace(planner.controls, policy=policy, backup=None)
+    return primary
