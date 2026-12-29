@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING
 from .awaited import hint
 from .deadline import Deadline
 from .longtask import WAIT_CEILING_SECONDS, Budget
+from .progress.messages import STUCK
 from .sightings import Sightings
+from .watchsource import Source
 from .watchadvice import QUIET_SECONDS, Advice, WatchNote
 
 if TYPE_CHECKING:
@@ -45,6 +47,7 @@ class Watch:
         self._flickers_shown = self._flickers_told = 0
         self._looks_with_nothing_new, self._looked_at_s = 0, budget.clock()
         self._is_quiet = False
+        self._source = Source()
         self._sightings = Sightings(budget.clock)
         self._advice = Advice(budget.clock)
         self._deadline = Deadline(budget.clock)
@@ -73,6 +76,8 @@ class Watch:
         if starts:
             self._begin(f"{progress.report.transcript} {action.awaited}")
             progress.goes_on_watch()
+        if starts or has_acted and says_what:
+            self._source.begin(action, snapshot)
         progress.trips.is_left_for_a_wait = True
 
         if has_acted:
@@ -83,7 +88,7 @@ class Watch:
             self._is_declared = True
 
         progress.report.tell("")             # told before what is awaited happened, so it is not how the task ends
-        self._has_waited = not action.is_trap      # the line behind a place runs in the same reply, and ends the wait
+        self._has_waited = not action.is_trap or action.awaits_words
         self._owes_a_reminder, self.was_reminded = self._is_declared, False
 
         return starts
@@ -91,6 +96,8 @@ class Watch:
     def saw(self, snapshot: Snapshot, reader: str = TURN_READ) -> None:
         """Remember what one more read of the screen shows."""
         if self.is_on:
+            if reader == TURN_READ:
+                self._source.see(snapshot)
             self._sightings.see(reader, snapshot)
             self._deadline.see(snapshot.texts)
 
@@ -101,7 +108,7 @@ class Watch:
 
         note = "\n".join(filter(None, (self._sightings.note(), self._deadline.note())))
 
-        advice = self._advice.current(self._sightings.quiet_seconds())
+        advice = self._source.advice() or self._advice.current(self._sightings.quiet_seconds())
         has_to_decide = self._has_to_decide(advice)
         self._is_quiet = self._is_declared and not has_to_decide
 
@@ -126,6 +133,9 @@ class Watch:
         """
         has_waited, self._has_waited = self._has_waited, False
         was_sent_back, self._was_sent_back = self._was_sent_back, False
+        if self._source.exhausted(has_waited and not ran_an_action) and self.progress:
+            self.progress.report.error = STUCK
+            return False
         self._advice.told()
         self._news_told, self._flickers_told = self._news_shown, self._flickers_shown
         if not self._is_quiet:
