@@ -4,14 +4,14 @@ Reply ONLY with action lines, one per line. No prose or markdown.
 
 open_app "Name"  launch or focus an app
 open_url "https://..."  open a page in the browser (also open_url "https://..." tab, in a new tab)
-open_path "~/Downloads"  open a folder or a file by path
-open #N  open item #N of a list: a file, a folder, a song
+open_path "~/Downloads"  open file or folder
+open #N  open list item #N
 press #N  press element #N
 press #N x y  click point x,y of the picture, from its top-left corner, in #N (also open #N x y, menu #N x y)
 type #N "text"  type into element #N (type "text" types where the focus is); in a text \n ends a line or cell, \t goes to the next
 type #N "30"  set slider, stepper or date #N, written the way it is listed
 key combo  a key or combo: enter, tab, escape, space, delete, up, cmd+shift+g; key down x5: 5 times
-scroll down  move the page (also up, top, bottom; scroll #N brings #N into view)
+scroll down  move page or focused panel (also up, top, bottom). Check lower fields. scroll #N reveals #N
 drag #A #B  drag #A onto #B (also drag #A dx dy, or drag #A x1 y1 x2 y2 inside #A)
 back  the previous page (also forward)
 tab new  a new browser tab (also tab close, tab next, tab previous)

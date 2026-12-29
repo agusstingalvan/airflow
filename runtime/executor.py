@@ -11,7 +11,7 @@ from functools import partial
 from vendor.opendive.mac import tree as T
 
 from . import apps, backgroundedit, capabilities, cellbox, chain, clipboard, controlaction, copydispatch, copyguard
-from . import fileguard, linebreaks, livefield, menushortcut, repeated, savepanel, strictness
+from . import fileguard, formscroll, linebreaks, livefield, menushortcut, repeated, savepanel, strictness
 from . import clickmark, clipboard_shortcuts, handback, hitcheck, host, keys, liveapps, point, pointchange
 from .background import Events, Ports, Request, as_result, deliver, key_request, press_request, scroll_request, typing_request, verify
 from . import lang as L, livecontrol, me, pasteguard, pointfresh, pointrules, seencheck, selection as text_selection, surface
@@ -1964,8 +1964,7 @@ class Executor(CursorActions):
             return ""
 
     def _do_scroll(self, a, el, snap, risk) -> Result:
-        """Move the page in front, or bring a known element into view: the agent can only act
-        on what is on the screen, so this is how anything further down becomes visible."""
+        """Move the foreground page or reveal a known element."""
         if self._is_stopped():
             return Result(STOPPED, a.line())
         if self.scroller is None:
@@ -1984,6 +1983,8 @@ class Executor(CursorActions):
         allowed = self._pointer_allowed(a.line())
         if allowed is not None:
             return allowed
+        if panel := formscroll.attempt(Ports(self.reader.ax, self.reader, None, self._is_stopped), snap, a):
+            return panel
         self._aim_scroll(snap)
         if self._is_stopped():
             return Result(STOPPED, a.line(), "stopped while scrolling")
@@ -1995,9 +1996,7 @@ class Executor(CursorActions):
         return Result(outcome.status, a.line(), outcome.detail)
 
     def _aim_scroll(self, snap) -> None:
-        """The wheel turns whatever is under the pointer, which may be another window (it once
-        scrolled the terminal behind the browser). So the pointer is first put over the content
-        of the window in front: the page when there is one, else the middle of the window."""
+        """Aim at content in the front window so the wheel cannot scroll a window behind it."""
         if self.dry_run:
             return
         try:

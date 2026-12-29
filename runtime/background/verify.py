@@ -193,10 +193,11 @@ def _node_position(accessibility: Accessibility, node: object) -> Position | Non
     if bar is None:
         return None
 
-    return _bar_position(accessibility, bar)
+    return bar_position(accessibility, bar)
 
 
-def _bar_position(accessibility: Accessibility, bar: object) -> Position | None:
+def bar_position(accessibility: Accessibility, bar: object) -> Position | None:
+    """Read a specific scroll bar without descending into other panels."""
     attributes = accessibility.attrs(bar, POSITION_ATTRIBUTES) or {}
     value = _number(attributes.get("AXValue"))
     if value is None:

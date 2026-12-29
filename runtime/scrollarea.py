@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from math import isfinite
 from dataclasses import dataclass
 
 from vendor.opendive.mac.tree import frame_of
@@ -29,20 +30,30 @@ class ScrollArea:
         if page is not None and page.position is not None and at_edge(page.position, direction):
             return False
 
+        return self.request_page(direction) or (
+            page is not None and page.position is not None and self.slide(page.position, direction))
+
+    def request_page(self, direction: str) -> bool:
+        """Ask the area itself to move one page."""
         answer = self.accessibility.AS.AXUIElementPerformAction(self.handle, PAGE_ACTIONS[direction])
-        if (answer[0] if isinstance(answer, tuple) else answer) == 0:
-            return True
+        return (answer[0] if isinstance(answer, tuple) else answer) == 0
 
-        return page is not None and page.position is not None and self._slide(page.position, direction)
-
-    def _slide(self, position: Position, direction: str) -> bool:
+    def slide(self, position: Position, direction: str, *, allowed: Callable[[object], bool] | None = None) -> bool:
         """Set the scroll bar one page further, for a list that advertises the page action and refuses it."""
+        if position.maximum is None or position.minimum is None:
+            return False
+        if not all(map(isfinite, (position.minimum, position.maximum, position.value))):
+            return False
+
         span = (position.maximum - position.minimum) * self._page_share()
         value = position.value + (span if direction == "down" else -span)
         value = min(max(value, position.minimum), position.maximum)
         bar = self.accessibility.attr_raw(self.handle, VERTICAL_SCROLL_BAR)
 
-        return value != position.value and self.accessibility.set_attr(bar, "AXValue", value) == 0
+        if bar is None or value == position.value or allowed is not None and not allowed(bar):
+            return False
+
+        return self.accessibility.set_attr(bar, "AXValue", value) == 0
 
     def _page_share(self) -> float:
         """What part of the bar's range one page takes: 0 when the size of the content is not known."""
