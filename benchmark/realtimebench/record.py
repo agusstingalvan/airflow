@@ -17,6 +17,7 @@ from runtime.pictureencoding import Picture
 from runtime.result import Result
 from runtime.session_types import Report
 from runtime.snapshot import Snapshot
+from runtime.wordwait.enums import Ending, Mode
 
 from .frames import Frame, page_bounds, page_frame
 from .freeze import resolution
@@ -104,6 +105,11 @@ class Recorder:
     def planned(self, action: Action) -> None:
         """Record proposed lines including waits and terminal decisions."""
         self._offer(Event({"event": "planned", **action_fields(action)}))
+
+    def waited(self, mode: Mode, ending: Ending, comparison: bool, duration_ms: float) -> None:
+        """Record the local decision without the expected words or observed text."""
+        self._offer(Event({"event": "condition", "mode": mode, "ending": ending,
+                           "comparison": comparison, "duration_ms": duration_ms}))
 
     def discarded(self, action: Action, reason: str) -> None:
         """Keep only a fixed reason for a line rejected before execution."""

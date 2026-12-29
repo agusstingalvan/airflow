@@ -168,10 +168,10 @@ class Session(SessionFront, JudgedSession, JudgingProgress, LearnedSession, Resu
         may_run = lambda action: action.verb not in forbid or (permit is not None and permit(action))
         motion = SturdySurface(Pace(self.monotonic, self.reader, is_over), self.watches, self.place_limits,
                                self.ex if not (is_dry_run or getattr(self.ex, "active", False)) and may_run(A_PLACE) else None)
-        words, mishaps = SturdyWords(motion.pace, self._window_only, watch, budget, history, lang), Mishaps(history)
+        words = SturdyWords(motion.pace, self._window_only, watch, budget, history, lang, self.observer)
         visual = first_observation or VisualTurn(is_over, motion.watch, repaint=live_repaint(
             self.reader, getattr(self.ex, "read_point", None), motion.has_come))
-        ocr_cache = self._ocr_cache()
+        mishaps, ocr_cache = Mishaps(history), self._ocr_cache()
         try:
             if not (is_dry_run or single_action or traversal or look or sight or request.field_labels or "press" in forbid):
                 self._open_course(Opening(rep, history, t0, is_over, may_run))

@@ -15,6 +15,7 @@ from .revision import followed, is_same_one, is_same_window
 from .session_types import Report
 from .snapshot import Element, Snapshot
 from .standing import DocumentGuidance
+from .wordwait.enums import Ending, Mode
 from .wordwait.reads import is_complete
 from .world.controls import is_shown, resolve
 
@@ -79,6 +80,8 @@ class TurnObserver(Protocol):
     def planner_view(self, picture: Picture | None) -> None: ...
 
     def planned(self, action: Action) -> None: ...
+
+    def waited(self, mode: Mode, ending: Ending, comparison: bool, duration_ms: float) -> None: ...
 
     def discarded(self, action: Action, reason: str) -> None: ...
 

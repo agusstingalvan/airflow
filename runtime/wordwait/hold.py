@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from ..moving.pace import Pace
     from ..onwatch import Watch
     from ..revision import Reply
+    from ..sessionevents import TurnObserver
     from ..snapshot import Snapshot
 
 BARE_WAIT = Action("wait")
@@ -44,6 +45,7 @@ class WordWaits:
     budget: Budget
     history: list[str]
     language: str
+    observer: TurnObserver | None = None
     has_waited: bool = field(default=False, init=False)         # whether the last reply ended in a wait of this kind
     _kept: _Kept | None = field(default=None, init=False)
     _planned: Snapshot | None = field(default=None, init=False)
@@ -79,6 +81,7 @@ class WordWaits:
             The read that shows the words, which the lines run on, or None when the reply ends here.
         """
         planned, self.has_waited = self._planned or reply.snapshot, True
+        began = self.pace.clock()
         trap = WordTrap(AwaitedWords(action.arguments, self.language), Mode(action.text or ""), self.pace,
                         lambda: self._read(now))
         is_known = self._kept is not None and self._kept.was_there and self._kept.wait.line() == action.line()
@@ -92,6 +95,9 @@ class WordWaits:
         else:
             outcome = trap.begin(now, is_known=is_known, has_acted=has_acted) or trap.spring(longest)
 
+        if self.observer is not None:
+            duration_ms = round((self.pace.clock() - began) * 1000, 1)
+            self.observer.waited(trap.mode, outcome.ending, trap.words.is_comparison, duration_ms)
         if outcome.ending is Ending.CAME and outcome.snapshot is not None:
             self.history.append(told(action, outcome, longest))
             self.pace.since = self.pace.clock()

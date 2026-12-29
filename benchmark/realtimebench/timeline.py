@@ -9,6 +9,7 @@ from runtime.effects import Effect
 from runtime.progress import messages
 from runtime.progress.receipts import SENTENCE_END
 from runtime.session_types import Report
+from runtime.wordwait.enums import Ending, Mode
 
 from .manifest import document
 from .routing import MODELS
@@ -29,6 +30,7 @@ FIELDS = {
     "view": {"view_sha256", "trail", "closer", "marked"},
     "input": {"kind", "key", "point"},
     "planned": LINE,
+    "condition": {"mode", "ending", "comparison", "duration_ms"},
     "discarded": LINE | {"reason"},
     "action": LINE | {"step", "status", "duration_ms", "bounds", "model", "effect"},
     "readback": {"step", "observation"},
@@ -38,6 +40,7 @@ ENUMERATIONS = {
     "status": diagnostics.STATUSES, "agent_status": diagnostics.STATUSES, "model": MODELS.values(),
     "effect": tuple(Effect), "missing": {"geometry", "no_picture", "write"},
     "observation": frozenset(FACTS.values()),
+    "mode": tuple(Mode), "ending": tuple(Ending),
 }
 COUNTS = {"turns", "actions", "saved", "missing", "events", "dropped"}
 FLAGS = {"failed", "changed", "interrupted"}
@@ -99,7 +102,7 @@ def _valid(name: str, value: object) -> bool:
         return _coordinates(value, 4 if name in ("crop", "bounds") else 2)
     if name == "points":
         return isinstance(value, list) and all(_coordinates(point, 2) for point in value)
-    if name in ("trail", "closer", "marked", "awaits_words", "unanswered"):
+    if name in ("trail", "closer", "marked", "awaits_words", "unanswered", "comparison"):
         return type(value) is bool
     if name in ("step", "target", "target2", "times", "origin"):
         return type(value) is int and value >= 0
