@@ -31,6 +31,8 @@ WINDOW = (0, 0, 600, 400)
 PAGE = (0, 100, 600, 300)
 FROZEN = {"resolution": [600, 400, 2]}
 MODEL = MODELS["fast"]
+PLATFORM = {"chip": "Apple M3 Pro", "memory_gb": 18, "browser": "Google Chrome", "browser_version": "143.0.1.1",
+            "zoom_percent": 100, "display_pixels": [3024, 1964]}
 
 
 def picture() -> Picture:
@@ -136,24 +138,33 @@ def test_a_broken_frame_still_leaves_an_interruption_record(tmp_path: Path) -> N
     assert json.loads((recorder.folder / "trajectory.jsonl").read_text())["missing"] == "write"
 
 
-def test_frozen_routing_keeps_limits_and_disables_adaptive_choices() -> None:
+def test_frozen_routing_keeps_limits_and_pins_the_recovery_tier() -> None:
     policy = Policy(primary="key", profile="precise", limit_cents=100)
     pinned = pin_policy(replace(policy, adaptive=True))
 
     assert pinned.limit_cents == 100 and not pinned.adaptive
-    assert pinned.model == MODEL and not pinned.allow_recovery
+    assert pinned.profile == "balanced" and not pinned.model and pinned.allow_recovery
+    assert pinned.recovery_model == MODELS["recovery"]
+
+
+def sample_freeze() -> dict[str, object]:
+    """Pair the frozen policy with declared test hardware independent of the host."""
+    frozen = describe("a" * 40, preferences.Preferences(), Policy(primary="key"))
+    return {**frozen, **FROZEN, "macos": "26.2", "machine": "arm64", "declared_platform": PLATFORM,
+            "tasks_sha256": "a" * 64, "provider_ceiling_usd": 15}
 
 
 def create_pass(run: Path) -> None:
     """Create 15 local episodes with private text outside the export allowlist."""
     snapshot = Snapshot(app={}, binding=replace(DOCUMENT, page_frame=PAGE))
     frame = picture()
+    frozen = sample_freeze()
     for index in range(1, 16):
         folder = run / f"{index:02}-task_{index}"
         folder.mkdir(parents=True)
         (folder / "output.log").write_text("#watch=private")
         recorder = Recorder(folder / "evidence", lambda: MODEL)
-        recorder.start(FROZEN)
+        recorder.start(frozen)
         recorder.observe(snapshot, frame)
         recorder.dispatched(Action("type", text="private"), Result(DONE, "private"), snapshot)
         recorder.close(False)

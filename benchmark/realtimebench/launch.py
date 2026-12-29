@@ -3,36 +3,69 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
-import re
+import runpy
 import sys
+import warnings
+from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 
-from .budget import account
-from .freeze import AGENT, ROOT, verify
+from benchmark.isolation import environment
 
-RUN = re.compile(r"https://(?:www\.)?realtimeagents\.org/arena/run/[0-9a-f]{16}/?#watch=[0-9a-f]{48}")
+from .budget import account
+from .freeze import AGENT, LAUNCHER_SHA, ROOT, verify
+from .hosted import Start, ceiling, next_start
+from .manifest import read
+
+
+def _run(path: str) -> None:
+    if sha256(read(Path(path))).hexdigest() != LAUNCHER_SHA:
+        raise ValueError("The launcher changed after preflight.")
+
+    runpy.run_path(path, run_name="__main__")
+
+
+def invoke(start: Start, address: str, runner: Callable[[str], None]) -> None:
+    """Expose the watch URL to the pinned launcher's Python parser only, never to a new process."""
+    launcher = str(start.folder / "launch.py")
+    settings = {
+        "AIRFLOW_BENCH_FOLDER": str(start.folder), "AIRFLOW_BENCH_PHASE": f"run{start.number}",
+        "PYTHONPATH": str(ROOT), "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
+    }
+    start.reserve()
+    previous = sys.argv
+    with environment(settings):
+        try:
+            sys.argv = [launcher, address, "--agent", str(AGENT), "--runs", str(start.folder / "runs")]
+            runner(launcher)
+        except SystemExit as error:
+            if error.code != 0:
+                raise SystemExit(error.code if type(error.code) is int else "Official launcher failed.") from None
+        finally:
+            sys.argv = previous
+
+    start.complete()
 
 
 def launch(folder: Path) -> None:
-    """Start one verified pass without putting the watch key in shell history."""
+    """Start one verified hosted pass using the next available spending phase."""
     if sys.platform != "darwin" or not sys.stdin.isatty():
         raise ValueError("Use a private terminal on the prepared Mac.")
 
+    ceiling()
     verify(folder)
     account(folder)
-    address = getpass.getpass("Paste the private run URL including #watch= and press Return: ")
-    if not RUN.fullmatch(address):
-        raise ValueError("Expected an official Realtime-Bench run URL.")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        address = getpass.getpass("Paste the private run URL including #watch= and press Return: ")
 
-    os.environ["AIRFLOW_BENCH_FOLDER"] = str(folder)
-    os.environ["PYTHONPATH"] = str(ROOT)
-    os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]
-    os.execv(sys.executable, [sys.executable, "-P", str(folder / "launch.py"), address, "--agent", str(AGENT),
-                              "--runs", str(folder / "runs")])
+    start = next_start(folder, address)
+    verify(folder)
+    invoke(start, address, _run)
 
 
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
-    launch(parser.parse_args().folder.resolve())
+    launch(parser.parse_args().folder.absolute())
