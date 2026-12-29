@@ -138,3 +138,29 @@ def test_a_timed_input_never_ends_a_live_sequence_early() -> None:
 
     assert resumed and resumed.answer_for(evidence) is not None
     assert len(judge.asked) == 1
+
+
+@pytest.mark.parametrize("line", ['wait "an update"', 'wait words "Export" "Ready"', "wait #1 40 50"])
+def test_an_early_answer_cannot_cancel_a_new_condition(line: str) -> None:
+    report = Report("en", "Start the export and save the result.")
+    report.actions.append({"line": "press #1", "status": "done"})
+    evidence = EvidenceRequest(report)
+    early = start_early(judging_for(Judge({"task_done": 0.99})), evidence)
+    assert early and early.answer_for(evidence) and early.is_finished()
+
+    assert not early.ends_before(parse(line)[0])
+    assert not report.finished
+
+
+def test_an_early_answer_becomes_stale_when_another_action_runs() -> None:
+    report = Report("en", "Start the export and save the result.")
+    report.actions.append({"line": "press #1", "status": "done"})
+    evidence = EvidenceRequest(report)
+    early = start_early(judging_for(Judge({"task_done": 0.99})), evidence)
+    assert early and early.answer_for(evidence) and early.is_finished()
+
+    report.actions.append({"line": "press #2", "status": "done"})
+
+    assert not early.is_finished()
+    assert not early.ends_before(parse("done")[0])
+    assert not report.finished

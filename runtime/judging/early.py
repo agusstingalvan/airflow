@@ -43,6 +43,8 @@ class EarlyDone:
         """Whether the judge has answered, in time, that the task is finished."""
         report = self._evidence.report
         answer = self._answer
+        if len(report.actions) != self._actions_when_asked:
+            return False
         if answer is None or answer.probability < self._judging.early_done_threshold:
             return False
         if not report_allows_success(report) or missed_its_text(report):
@@ -56,7 +58,7 @@ class EarlyDone:
         """End the task before a line it no longer needs: never before an answer, nor while words are owed or rounds
         of something to click may be left, which one look at the screen does not tell."""
         report = self._evidence.report
-        if action.verb == "answer" or not self.is_finished():
+        if action.verb == "answer" or action.awaited or action.is_trap or not self.is_finished():
             return False
         if action.verb != "done" and not report.answer and wants_words(report.transcript, report.lang):
             return False
