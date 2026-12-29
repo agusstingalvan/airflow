@@ -54,6 +54,7 @@ optional:
   - routines
   - routing_fallback
   - rules
+  - state_condition
   - text_box_moves
   - visible_goals
   - voice
