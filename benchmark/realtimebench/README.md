@@ -1,97 +1,123 @@
 # Realtime-Bench 1.5 desktop evidence
 
-Use a clean, pinned checkout with its existing Python 3.12 or 3.13 environment. Keep the three
-runs in a private folder outside the checkout. Use one dedicated macOS account with no personal
-data, one Google Chrome guest window at 100% zoom, no split view and no other tabs. Give the
-terminal Accessibility, Screen Recording and Input Monitoring. Keep Chrome and macOS unchanged.
+The [hosted evaluation](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/docs/submit.md)
+automatically sends video, events and results to the organizers. Obtain authorization for that
+transfer **before opening a run**. Use the local interactive preview for private diagnostics.
+The preview has no official referee. Keep diagnostic artifacts outside the hosted series.
 
-## One USD 15 budget for the entire series
+Use a clean pinned checkout with the existing Python environment, a dedicated macOS account
+without personal data, a single Chrome guest window at 100% zoom, and Accessibility, Screen
+Recording and Input Monitoring for the invoking terminal. Keep the same hardware, OS, browser,
+display, window geometry, zoom and configuration.
 
-Create one dedicated [OpenRouter inference key](https://openrouter.ai/settings/keys) with a USD 15
-credit limit and **no reset**. Use OpenRouter credits without external provider keys (BYOK).
-Save it in Airflow under Settings > Providers in the dedicated Mac account. Unset
-`OPENROUTER_API_KEY`. Keep this key and its limit unchanged for all three passes and retries.
-Do not share it with another process. Each charge draws on the same provider limit, including
-judge calls and charges for interrupted tasks. Lower Airflow limits still apply.
+## Spending limits
 
-Preflight, each launch and each task check [the key](https://openrouter.ai/api/v1/key) before
-inference. The shared balance comes from OpenRouter, so restarting the launcher cannot reset it.
-The private `budget.sha256` binds the original key locally and stays out of exports. Unverifiable
-limits, another key, periodic resets, a cap over USD 15 or USD 0.50 or less remaining block a new
-task. Within a task OpenRouter enforces the limit. A payment refusal stops the agent. Provider
-accounting may lag pending requests. Inspect the remaining key allowance between runs with
-`.venv/bin/python -m benchmark.realtimebench.budget "$HOME/realtime-bench"`.
+A hosted series requires one dedicated [OpenRouter key](https://openrouter.ai/settings/keys)
+with a lifetime credit limit, no reset and no BYOK. Configure it via Airflow on the dedicated
+account. Unset `OPENROUTER_API_KEY`. Keep the key and its limit unchanged throughout the series.
+The default maximum provider limit is USD 15 for the entire series. For a larger approved
+campaign, set `AIRFLOW_BENCH_SERIES_BUDGET=70` in the shell before preparation and every launch.
+This accepts a key capped at up to USD 70. Lower provider and product limits still apply.
 
-## Prepare once
+Before each request a local SQLite ledger reserves a conservative ceiling for the chosen tariff,
+including retries and judge calls. The diagnostic pool is USD 10 and passes 1, 2 and 3 each have
+USD 20. The combined campaign ceiling is USD 70. Price filters, a fixed endpoint, the original
+key fingerprint and a model allowlist apply at the HTTP boundary. A picture reserves the model's
+full context until a receipt arrives. Missing usage leaves the reservation in place. A rejected
+reservation stops inference. Keep the private ledger, key binding and run folders together.
+The provider allowance is checked before a task and requires more than USD 0.50 remaining.
 
-Use Airflow's saved OpenRouter account, Act mode, the default judge model and pictures on every
-turn. The desktop process pins DeepSeek V4.1 Flash 1214 Nitro for planning, pictures, watches
-and any cloud judge requests. It disables adaptive routing, model upgrades and backup accounts.
-Your saved model preferences and spending limits stay intact. Remove shell overrides for the
-brain, model, look model and strictness. Keep the same zoom, window size and display across runs.
+Only a private diagnostic process may set `AIRFLOW_BENCH_LOCAL_BUDGET=1` and
+`AIRFLOW_BENCH_PHASE=diagnostic`. This permits a daily provider limit and enforces the USD 10
+pool locally under `~/.airflow/realtimebench`. Its ledger is separate from the hosted key.
+Do not delete or replace a ledger during a campaign. The hosted launcher rejects local mode.
 
-Use a fresh directory for this series. Earlier freezes with other models are incompatible.
-Keep the previous files for reference and use the new checkout for all three runs.
+## Model policy
 
-Save the [official launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/examples/desktop_agents/launch.py)
-unchanged as `~/realtime-bench/launch.py`. Open the [setup page](https://realtimeagents.org/test/)
-before creating a run. From the checkout, run the following commands and return to Chrome during
-the eight-second countdown.
+The desktop process uses the normal Airflow task session with visual planning, accessibility,
+local event waits, motion controllers, verification and guide enforcement. It preserves the
+original launcher instruction. The typed task bypasses microphone transcription. Page scope
+limits the planner view to the bound document. Input requires the same window and document.
+Keyboard events require page focus, and timed clicks require a verified native canvas. Risky
+actions are denied. These guards still require an isolated desktop.
+
+The fixed policy uses DeepSeek V4.1 Flash 1214 Nitro for ordinary and quiet turns and the cloud
+judge. On a quiet turn, a proposed action is checked again by the task route. GPT-6.2 Sol handles
+time-sensitive decisions and open-ended activities subject to local motion and watch routing.
+Claude Sonnet 5.6 is the configured recovery model when eligible. Explicit priority service,
+adaptive model selection and backup providers are disabled. The model IDs, prompt hashes and
+policy are captured at preflight. Provider-side model changes remain outside the local freeze.
+
+## Prepare one hosted series
+
+Save the [pinned launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/examples/desktop_agents/launch.py)
+unchanged as `~/realtime-bench/launch.py`. Create these two declarations in that private folder.
+
+- `tasks.json` contains a JSON array of the 15 unique task IDs from the
+  [public catalog](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/realtime_tasks/sets/public.yaml)
+  in suite order.
+- `platform.json` describes the actual machine and browser. Replace every example value below.
+
+```json
+{
+  "chip": "Apple M3 Pro",
+  "memory_gb": 36,
+  "browser": "Google Chrome",
+  "browser_version": "159.0.8154.113",
+  "zoom_percent": 100,
+  "display_pixels": [3024, 1964]
+}
+```
+
+Use Act mode, the default judge model and pictures on every turn. Remove model and policy
+overrides. With authorization to use the hosted route, open the [setup page](https://realtimeagents.org/test/).
+Run preflight once and return to the verified Chrome window during the eight-second countdown.
 
 ```bash
-.venv/bin/python -m pytest -q tests/benchmarks/test_{budget,flash,evidence,desktop,tab}.py
 .venv/bin/python -m benchmark.realtimebench.prepare "$HOME/realtime-bench"
 ```
 
-Preflight verifies the launcher, checkout, local policy, permissions and account availability.
-It captures one verified setup page, tests the asynchronous crop and write, discards that image
-and creates `freeze.json` once. It posts no input and makes no model call. It cannot verify account funding,
-the remote model endpoint, or the live task verdict. The resolution is Chrome window width and
-height in points and the capture scale. Browser zoom remains a manual check.
+Preparation checks permissions, account, checkout, launcher, policy, capture and asynchronous
+storage. It records window dimensions in points and capture scale, discards the probe and writes
+`freeze.json`. Browser version, hardware and zoom are operator declarations. Recheck them before
+each pass. The command posts no input and requests no model inference.
 
-## Run only when ready
+## Launch and review
 
-Create a new run for Airflow on the site, share only the test tab, and follow the site's steps
-up to the first task. Use the following command once per pass. Paste only the private run URL,
-including its watch key, at the hidden prompt. Return to the test tab during the countdown.
-The URL can appear in local process arguments while the launcher runs. Never share that URL.
+Start a fresh hosted run for each pass, share only the test tab and follow the setup instructions
+up to the first task. Invoke this command once per pass. Enter the private run URL including
+its watch key at the hidden prompt. Return to the test tab during the countdown.
 
 ```bash
 .venv/bin/python -m benchmark.realtimebench.launch "$HOME/realtime-bench"
 ```
 
-The launcher starts a fresh process for each task. It can interrupt the process at task end.
-Airflow verifies the checkout and settings before each episode and checks the window resolution
-on each available picture. It verifies the fixed prompt suffix and checks the whole variable
-instruction including game rules. It passes the full original instruction to the English cloud
-planner. The planner can receive browser controls and their labels. The session checks the
-original tab before planning and acting. Keys and directional motion require page focus.
-Confirmation risks are denied. These checks do not isolate the operating system. Model calls
-can incur charges. Leave the mouse and keyboard alone. Ctrl+C in the terminal stops the launcher.
+The wrapper checks the pinned launcher before running it in process. The watch URL stays out of
+shell history and operating system process arguments. Preserve all pass markers and attempts.
+Ctrl+C stops the launcher. A missing closure marker or incomplete pass blocks the next launch.
+Review interruptions before continuing and never discard a failed task.
 
-Keep all three consecutive full passes and all failures. Record the run IDs without watch keys
-and save the site's official verdicts. Report invalid episodes to the organizers.
-
-## Export one complete pass
-
-Use the exact pass directory printed by the launcher under `~/realtime-bench/runs`. Choose a
-different output file for each pass. An existing archive will never be replaced.
+Save the external results as `runs/PASS_DIRECTORY/verdicts.json`, with a 16-digit hexadecimal
+`run_id` and an `episodes` array of 15 objects, each containing `task` and `verdict`. Use the exact
+task ID and one of `passed`, `failed` or `invalid`. The operator must check provenance. The exporter
+checks structure and run identity. A local agent completion never supplies a benchmark verdict.
+Report invalid episodes for review. An invalid episode withholds both aggregate rates.
 
 ```bash
-.venv/bin/python -m benchmark.realtimebench.export "$HOME/realtime-bench/runs/PASS_DIRECTORY" "$HOME/realtime-bench/pass-1.zip"
+.venv/bin/python -m benchmark.realtimebench.series "$HOME/realtime-bench" "$HOME/airflow-series.zip"
 ```
 
-Each archive contains a freeze, a manifest with SHA-256 checksums and one directory per task
-or retry. The trajectory is JSON Lines. Turn records link to verified planner screenshots cropped
-to the visible page or game surface. The images retain the planner's rulers. Action records hold
-the turn, step, Unix completion time in seconds, duration in milliseconds, verb, status, model
-when available, control IDs, safe key names and coordinates. Bounds use page-relative points.
-For a point in the pictured element subtract the crop's left and top offsets to locate the pixel.
-Actions in the same turn share an image. The trace covers executor commands, not every native
-key event inside a motion or internal waits. The site records its own video, events and verdicts.
+The private archive contains three pass archives and a report with per-task results, mean success,
+success on all three attempts, known charges, outstanding reservations and checksums. The individual
+pass exporter also accepts a pass directory and a new archive path. Existing files are preserved.
 
-The writer never waits for disk during a turn. A full queue is counted, and export rejects lost
-events, unreadable frames, mixed freezes and missing tasks. Missing observations, interruptions
-and empty activity require review. Keep the originals even if export fails. Raw prompts, output
-logs, typed strings and settings files stay out of the archive. **Inspect the screenshots before
-sharing** because the page itself can show sensitive text. Nothing is uploaded by the exporter.
+The asynchronous trajectory includes verified page images with rulers, planner image hashes, proposed
+lines, rejected lines, action outcomes and instrumented key and click events. Image bounds are relative
+to the page. Subtract the crop origin from a picture point to locate it in the saved image. The hash
+identifies the planner copy including annotations. The saved base frame omits the history strip.
+Bare letters and digits require a single drawing with focus on the page itself. The recorder omits
+their values. A final `readback` event ties a later observation to a dispatched step when available.
+Its timestamp marks collection at shutdown. A changed screen alone does not establish task success.
+HTTP records include model, role, latency, token counts and cost when available. Review missing data,
+interruptions and all screenshots locally. Page content may still contain sensitive text. The export
+omits raw logs, prompts, typed values, key material and personal settings. It uploads nothing.
