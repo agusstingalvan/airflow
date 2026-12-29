@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from runtime import documentview, ground, pointwords, surface
 from runtime.actions import Action
 from runtime.executor import DEFAULT_CLICK_SETTLE_SECONDS, Executor
-from runtime.result import Result
+from runtime.result import STALE, Result
 from runtime.safety import classify
 from runtime.snapshot import Element, Snapshot
 from vendor.opendive.mac.tree import frame_of
@@ -16,19 +16,30 @@ if TYPE_CHECKING:
     from benchmark.desktop import DesktopTab
 
 
+def printable(key: str | None) -> bool:
+    """Accept one bare ASCII letter or digit without modifiers."""
+    return bool(key and len(key) == 1 and key.isascii() and key.isalnum())
+
+
 class PageExecutor(Executor):
     tab: DesktopTab | None = None
     recorder: Recorder | None = None
     canvas: Element | None = None
+    drawing_key: str | None = None
 
     def run(self, action: Action, snap: Snapshot | None, lang_code: str, wait: bool = True, **kwargs: object) -> Result:
         """Hold the expected target for timed pointer events, including a controller wake click."""
         if kwargs.get("moment") and snap and action.target is not None:
             self.canvas = snap.get(action.target)
+        if action.verb == "key" and printable(action.text):
+            if not self.tab or not snap or not self.tab.allows(snap, action, self.reader):
+                return Result(STALE, action.line(), "drawing lost keyboard focus")
+            self.drawing_key = action.text
         try:
             return super().run(action, snap, lang_code, wait, **kwargs)
         finally:
             self.canvas = None
+            self.drawing_key = None
 
     def _current(self) -> bool:
         return (self.tab is not None and not self._is_stopped() and self.tab.current(self.reader, self.reader.ax)
@@ -38,7 +49,8 @@ class PageExecutor(Executor):
         if not self._current() or not self.tab.has_focus(self.reader.ax):
             return False
         if combo not in KEYS and getattr(self._ctx, "verb", None) != "type":
-            return False
+            if combo != self.drawing_key or not self.tab.page_focused(self.reader.ax):
+                return False
 
         sent = super()._press(combo)
         if sent and self.recorder:

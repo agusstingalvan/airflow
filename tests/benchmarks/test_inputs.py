@@ -75,3 +75,34 @@ def test_timed_input_checks_live_position_and_size_when_frame_is_missing() -> No
     canvas["AXPosition"] = CANVAS[:2]
     canvas["AXTitle"] = "New control"
     assert not hands._can_click(50, 120)
+
+
+@pytest.mark.parametrize("key", ["a", "7"])
+def test_bare_printable_keys_need_live_page_focus_and_a_single_surface(key: str) -> None:
+    from benchmark.desktop import delegate
+    from tests.benchmarks.test_desktop import PROMPT
+
+    class Drawing(DocumentSession):
+        def _read_front(self, heard: object) -> Snapshot:
+            return replace(super()._read_front(heard), elements=snapshot.elements)
+
+    snapshot, hands = bound_canvas()
+    drawing = Drawing(f"key {key}")
+    drawing.reader.ax.nodes["app"]["AXFocusedUIElement"] = "page"
+    delegate(drawing, PROMPT, lambda: True, tab=TAB)
+
+    assert drawing.ex.ran == [f"key {key}"]
+    hands.reader.ax.nodes["app"]["AXFocusedUIElement"] = "group"
+    assert not hands.tab.allows(snapshot, parse_line(f"key {key}"), hands.reader)
+
+
+@pytest.mark.parametrize("line", ["key a", "key 7", "key cmd+a", "key shift+a"])
+def test_printable_keys_cannot_type_into_a_form_or_use_modifiers(line: str) -> None:
+    from benchmark.desktop import delegate
+    from tests.benchmarks.test_desktop import PROMPT
+
+    session = DocumentSession(line)
+    session.reader.ax.nodes["app"]["AXFocusedUIElement"] = "page"
+    delegate(session, PROMPT, lambda: True, tab=TAB)
+
+    assert not session.ex.ran

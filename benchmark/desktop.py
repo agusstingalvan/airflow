@@ -13,7 +13,7 @@ from urllib.parse import SplitResult, urlsplit
 from benchmark.realtimebench.budget import guard
 from benchmark.realtimebench.freeze import ROOT, task_folder
 from benchmark.realtimebench.hosted import verify_episode
-from benchmark.realtimebench.inputs import PageExecutor
+from benchmark.realtimebench.inputs import PageExecutor, printable
 from benchmark.realtimebench.record import KEYS, Recorder
 from benchmark.realtimebench.routing import pin_planner
 from runtime import documentview, look, negation, surface, target
@@ -108,6 +108,10 @@ class DesktopTab:
 
         try:
             ax = reader.ax
+            if action.verb == "key" and printable(action.text):
+                canvas = surface.unique(snapshot)
+                return (action.target is None and len(snapshot.elements) == 1 and canvas is not None
+                        and self._allows_control(snapshot, canvas.id, ax) and self.page_focused(ax))
             if action.target is None:
                 return action.verb in ("key", "scroll") and self.has_focus(ax)
             if action.verb in KEYS_SENT_HERE and not self.has_focus(ax):
@@ -124,6 +128,14 @@ class DesktopTab:
             return False
 
         return self.inside(ax, control.handle)
+
+    def page_focused(self, ax: Accessibility) -> bool:
+        """Require the document itself to own the keyboard, excluding any child controls."""
+        try:
+            return self.binding.page is not None and ax.attr_raw(
+                ax.app_element(self.pid), "AXFocusedUIElement") == self.binding.page
+        except (AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError):
+            return False
 
     def has_focus(self, ax: Accessibility) -> bool:
         """Check the live keyboard focus, including keys from local motion controllers."""
@@ -170,7 +182,7 @@ def delegate(session: Session, prompt: str, current: Callable[[], bool], *, tab:
         return action is None or (permit(action) and tab.allows(snapshot, action, session.reader))
 
     def permit(action: Action) -> bool:
-        return action.verb in PAGE_ACTIONS or (action.verb == "key" and action.text in PAGE_KEYS)
+        return action.verb in PAGE_ACTIONS or (action.verb == "key" and (action.text in PAGE_KEYS or printable(action.text)))
 
     turns = AutomaticTurns(int(config().get("task_rounds", DEFAULT_TASK_ROUNDS)))
     instructions = (ROOT / "data" / "prompts" / "document.txt").read_text(encoding="utf-8").strip()
