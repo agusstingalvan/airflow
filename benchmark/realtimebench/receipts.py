@@ -89,18 +89,41 @@ class Receipt(httpx.SyncByteStream):
             Thread(target=self._transfer, args=(self._buffer,), name="airflow-billing", daemon=True).start()
 
     def __iter__(self) -> Iterator[bytes]:
-        """Pass through bytes immediately and read only the provider's billing metadata."""
-        if self._buffer is not None:
-            yield from self._buffer
-            return
+        yield from self._buffer if self._buffer is not None else self._chunks
 
-        for chunk in self._chunks:
-            if self._valid and not self._closed:
-                self._read(chunk)
-            yield chunk
-        if self._valid and self.attempt.role == "judge":
-            self._event(self._pending)
-            self._end(complete=True)
+    def planner_reply(self) -> httpx.Response:
+        """Forward the planner stream as soon as the provider sends headers."""
+        return self._forward(self)
+
+    def _forward(self, stream: httpx.SyncByteStream) -> httpx.Response:
+        headers = self.response.headers.copy()
+        headers.pop("Content-Encoding", None)
+        headers.pop("Content-Length", None)
+        return httpx.Response(self.response.status_code, headers=headers, stream=stream)
+
+    def judge_reply(self, deadline: float) -> httpx.Response:
+        """Read a single bounded JSON reply even when the judge already fell back."""
+        try:
+            self._read_judge(deadline)
+            if self._valid:
+                self._event(self._pending)
+                self._end(complete=True)
+
+            return self._forward(httpx.ByteStream(bytes(self._pending)))
+        finally:
+            self._release()
+
+    def _read_judge(self, deadline: float) -> None:
+        while time.monotonic() <= deadline:
+            chunk = next(self._chunks, None)
+            if chunk is None:
+                break
+            if len(self._pending) + len(chunk) > MAXIMUM_RECORD_BYTES:
+                raise httpx.ReadError("Judge reply exceeded its buffer")
+            self._pending.extend(chunk)
+
+        if time.monotonic() > deadline:
+            raise httpx.ReadTimeout("Judge receipt arrived too late")
 
     def _transfer(self, buffer: _Buffer) -> None:
         failure: Exception | None = httpx.ReadError("Interrupted planner stream")
@@ -128,9 +151,6 @@ class Receipt(httpx.SyncByteStream):
             return
 
         self._pending.extend(chunk)
-        if self.attempt.role == "judge":
-            return
-
         while not self._closed and (end := self._pending.find(b"\n")) >= 0:
             line = self._pending[:end].rstrip(b"\r")
             del self._pending[:end + 1]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from threading import Event
@@ -8,13 +9,15 @@ from threading import Event
 import httpx
 import pytest
 
-from benchmark.realtimebench.billing import ATTEMPTS, read_attempts
+from benchmark.realtimebench.billing import ATTEMPTS, Attempt, read_attempts
 from benchmark.realtimebench.budget import fingerprint
 from benchmark.realtimebench.ledger import LEDGER, Ledger
-from benchmark.realtimebench.meter import Meter
-from benchmark.realtimebench.receipts import MAXIMUM_QUEUED_BYTES
+from benchmark.realtimebench.meter import MAXIMUM_PENDING_JUDGES, Meter
+from benchmark.realtimebench.receipts import DRAIN_SECONDS, MAXIMUM_QUEUED_BYTES, MAXIMUM_RECORD_BYTES, Receipt
 from benchmark.realtimebench.routing import FLASH, SOL, SONNET
-from benchmark.realtimebench.tariffs import COMPLETIONS
+from benchmark.realtimebench.tariffs import COMPLETIONS, ENDPOINT
+from runtime.judge.client import ChatEndpoint, chat_completer
+from runtime.judge.schema import JudgeError
 
 HEADERS = {"Authorization": "Bearer private"}
 POST = {"model": FLASH, "stream": True, "messages": [{"role": "user", "content": "sensitive"}], "max_tokens": 700}
@@ -38,6 +41,8 @@ class Vendor:
         self.overflow = False
         self.hold = Event()
         self.hold.set()
+        self.headers = Event()
+        self.headers.set()
         self.transferred = Event()
         self.client = httpx.Client(transport=self.meter, headers=HEADERS)
 
@@ -46,7 +51,17 @@ class Vendor:
         self.requests.append(request)
         if json.loads(request.content)["stream"]:
             return httpx.Response(200, content=self._chunks())
-        return httpx.Response(200, json={"usage": USAGE, "choices": [{"message": {"content": "private"}}]})
+        assert self.headers.wait(1)
+        return httpx.Response(200, content=self._judge())
+
+    def _judge(self) -> Iterator[bytes]:
+        yield b'{"choices":[{"message":{"content":"private"}}]'
+        assert self.hold.wait(1)
+        if self.interrupted:
+            raise httpx.ReadTimeout("Missing receipt")
+        if self.overflow:
+            yield b" " * MAXIMUM_RECORD_BYTES
+        yield b',"usage":' + json.dumps(USAGE).encode() + b'}'
 
     def _chunks(self) -> Iterator[bytes]:
         yield FIRST
@@ -71,7 +86,8 @@ def test_streaming_is_immediate_and_costs_include_each_retry_and_the_judge(tmp_p
             vendor.hold.set()
             assert b"".join(chunks) == LAST
         client.post(COMPLETIONS, json=POST)
-        client.post(COMPLETIONS, json=dict(POST, stream=False))
+        response = client.post(COMPLETIONS, json=dict(POST, stream=False))
+        assert response.json()["choices"][0]["message"]["content"] == "private"
 
     vendor.meter.save(tmp_path)
     rows = read_attempts(tmp_path)
@@ -83,6 +99,86 @@ def test_streaming_is_immediate_and_costs_include_each_retry_and_the_judge(tmp_p
     for request in vendor.requests:
         assert int(request.headers["Content-Length"]) == len(request.content)
         assert json.loads(request.content)["provider"]["max_price"]["prompt"] == 0.30
+
+
+@pytest.mark.parametrize("delay", ["headers", "body", "interruption"])
+def test_the_judge_falls_back_before_a_late_charge_is_reconciled(tmp_path: Path, delay: str) -> None:
+    vendor = Vendor(tmp_path)
+    vendor.interrupted = delay == "interruption"
+    gate = vendor.headers if delay == "headers" else vendor.hold
+    gate.clear()
+    timeout = 0.05
+    complete = chat_completer(ChatEndpoint("openrouter", ENDPOINT, FLASH, "private"), vendor.client)
+
+    with vendor.client, pytest.raises(JudgeError, match="ReadTimeout"):
+        try:
+            complete(IMAGE, 200, timeout)
+        finally:
+            gate.set()
+            vendor.meter.save(tmp_path)
+
+    request, = vendor.requests
+    assert request.extensions["timeout"]["read"] == timeout + DRAIN_SECONDS
+    assert request.extensions["timeout"]["connect"] == timeout
+    row, = read_attempts(tmp_path)
+    assert row["status"] == 200 and row["elapsed_ms"] >= 50
+    if vendor.interrupted:
+        assert row["cost_usd"] is None
+        with pytest.raises(ValueError):
+            vendor.ledger.reserve(9_999_750)
+        return
+
+    assert row["cost_usd"] == USAGE["cost"]
+    vendor.ledger.reserve(9_999_750)
+
+
+def test_late_judges_cannot_queue_unbounded_posts_or_block_a_planner(tmp_path: Path) -> None:
+    vendor = Vendor(tmp_path)
+    vendor.headers.clear()
+    judge = dict(POST, stream=False)
+
+    with vendor.client as client:
+        for _ in range(MAXIMUM_PENDING_JUDGES):
+            with pytest.raises(httpx.ReadTimeout):
+                client.post(COMPLETIONS, json=judge, timeout=0.02)
+        with pytest.raises(httpx.PoolTimeout):
+            client.post(COMPLETIONS, json=judge, timeout=0.02)
+        client.post(COMPLETIONS, json=POST)
+        vendor.headers.set()
+        vendor.meter.save(tmp_path)
+
+    attempts = read_attempts(tmp_path)
+    assert len(attempts) == len(vendor.requests) == MAXIMUM_PENDING_JUDGES + 1
+    assert attempts[-1]["role"] == "planner" and not vendor.stopped.is_set()
+    assert all(row["cost_usd"] == USAGE["cost"] for row in attempts)
+
+
+def test_an_oversized_judge_reply_keeps_the_full_reservation(tmp_path: Path) -> None:
+    vendor = Vendor(tmp_path)
+    vendor.overflow = True
+    with vendor.client as client, pytest.raises(httpx.ReadError):
+        client.post(COMPLETIONS, json=dict(POST, stream=False))
+
+    vendor.meter.save(tmp_path)
+    row, = read_attempts(tmp_path)
+    assert row["cost_usd"] is None and row["reserved_usd"] > 0
+
+
+def test_expired_judge_headers_close_without_waiting_for_the_body() -> None:
+    attempt = Attempt(1, "judge", FLASH, False, time.monotonic_ns(), 0.3)
+    settled: list[Attempt] = []
+    opened = Event()
+
+    def chunks() -> Iterator[bytes]:
+        opened.set()
+        yield json.dumps({"usage": USAGE}).encode()
+
+    response = httpx.Response(200, content=chunks())
+    with pytest.raises(httpx.ReadTimeout):
+        Receipt(response, attempt, settled.append).judge_reply(time.monotonic() - 1)
+
+    row, = settled
+    assert response.is_closed and not opened.is_set() and row.cost_usd is None
 
 
 def test_cancelled_replies_hold_the_full_prepaid_amount_and_preserve_streaming(tmp_path: Path) -> None:
