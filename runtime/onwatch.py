@@ -169,7 +169,8 @@ class Watch:
 
         self._owes_a_reminder, self.was_reminded = False, True
         self._early_answer = self.progress.report.answer
-        self.progress.judge_objection_standing = True        # what the planner says next stands: nobody else is asked
+        if not self.progress.report.executed:
+            self.progress.judge_objection_standing = True
         self.progress.history.append(NOT_YET)
 
         return True
