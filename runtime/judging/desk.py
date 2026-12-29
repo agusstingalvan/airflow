@@ -39,6 +39,13 @@ class Desk:
             if self._judging is not None:
                 self._judging.on_checking = callback
 
+    def freeze(self, settings: JudgeSettings) -> None:
+        """Keep a dedicated session on the planner's metered connection from its first check."""
+        with self._lock:
+            if settings.model or self._judging is not None:
+                raise ValueError("A fresh session with the default judge is required")
+            self._read_settings = lambda: settings
+
     def judge(self) -> Judging | None:
         """The judge for the current settings, rebuilt when the person turns it on, off or changes model."""
         settings = self._read_settings()

@@ -6,8 +6,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from benchmark.realtimebench.budget import BINDING, ENDPOINT, check, fingerprint, guard, remaining
-from benchmark.realtimebench.routing import FLASH, pin_planner
+from benchmark.realtimebench.billing import read_attempts
+from benchmark.realtimebench.budget import BINDING, ENDPOINT, Campaign, check, fingerprint, remaining
+from benchmark.realtimebench.routing import FLASH, SOL, pin_planner
 from runtime.intelligence.policy import Policy
 from runtime.judge import factory, questions, settings
 from runtime.judge.schema import Evidence
@@ -17,6 +18,7 @@ from tests.planning.test_sentinel import LIVE
 
 KEY = {"limit": 15, "limit_remaining": 15, "usage": 0, "limit_reset": None, "byok_usage": 0,
        "is_management_key": False, "is_provisioning_key": False}
+guard = Campaign().guard
 
 
 @pytest.mark.parametrize(("field", "value"), [
@@ -85,7 +87,8 @@ def test_new_credential_or_endpoint_cannot_restart_the_budget(tmp_path: Path) ->
         gateway.close()
 
 
-def test_planner_and_judge_share_verified_key_and_stop_on_credit_refusal(tmp_path: Path) -> None:
+@pytest.mark.parametrize("status", [402, 403])
+def test_planner_and_judge_share_verified_key_and_stop_on_credit_refusal(tmp_path: Path, status: int) -> None:
     gateway = Gateway("openrouter", FLASH, Policy(primary="key"), tmp_path / "usage.sqlite3")
     stop = StopFlag()
     requests = []
@@ -96,14 +99,14 @@ def test_planner_and_judge_share_verified_key_and_stop_on_credit_refusal(tmp_pat
             return httpx.Response(200, json={"data": KEY})
         if len(requests) == 2:
             return gateway.respond(request)
-        return httpx.Response(402, json={"error": {"message": "credits exhausted"}})
+        return httpx.Response(status, json={"error": {"message": "credits exhausted"}})
 
     try:
         brain = pin_planner(gateway.dispatch)
         brain.http.close()
         brain.http = httpx.Client(transport=httpx.MockTransport(respond))
         (tmp_path / BINDING).write_text(fingerprint(brain.api_key))
-        guard(tmp_path, brain, stop.set)
+        meter = guard(tmp_path, brain, stop.set)
         list(gateway.dispatch.plan("en", LIVE, None, []))
         assert not stop.is_set()
         judge = factory.build(settings.JudgeSettings(), gateway.dispatch)
@@ -111,6 +114,10 @@ def test_planner_and_judge_share_verified_key_and_stop_on_credit_refusal(tmp_pat
         assert stop.is_set()
         assert [request.method for request in requests] == ["GET", "POST", "POST"]
         assert all(request.headers["Authorization"] == "Bearer fake" for request in requests)
-        assert all(json.loads(request.content)["model"] == FLASH for request in requests[1:])
+        assert [json.loads(request.content)["model"] for request in requests[1:]] == [SOL, FLASH]
+        meter.save(tmp_path)
+        attempts = read_attempts(tmp_path)
+        assert [row["role"] for row in attempts] == ["planner", "judge"]
+        assert [row["status"] for row in attempts] == [200, status]
     finally:
         gateway.close()

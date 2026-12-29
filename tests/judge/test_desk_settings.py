@@ -185,3 +185,13 @@ def test_a_question_in_flight_finishes_when_the_settings_change() -> None:
 
     assert rebuilt is not None and rebuilt is not judging
     assert answers == [0.5]
+
+
+def test_frozen_desk_does_not_open_a_new_connection_when_preferences_change() -> None:
+    reader = Reader(JudgeSettings(enabled=False))
+    desk = Desk(object(), settings=reader)
+    desk.freeze(reader.settings)
+
+    reader.settings = JudgeSettings(enabled=True, model=MODEL_A)
+
+    assert desk.judge() is None
