@@ -11,6 +11,7 @@ from ..result import DONE, DRY, NOOP, STALE
 from ..snapshot import quote_field
 from ..textformat import missed_its_text
 from . import restated
+from .compound import recheck
 from .core import Judging
 from .evidence import EvidenceRequest, evidence_for
 
@@ -96,7 +97,9 @@ def should_replan(completion: Completion, judging: Judging | None) -> bool:
         report.answer = ""
         progress.history.append(SELECT_FIRST)
         return True
-    if progress.goal is not None or judging is None:
+    if progress.objectives.parts and judging is not None and not progress.objectives.all_local:
+        return recheck(progress, completion.evidence, judging)
+    if progress.objectives.parts or progress.goal is not None or judging is None:
         return progress.request_finish()
     if progress.judge_objection_standing or restated.says_again(report.answer, report.sent_back_answers):
         if _accept_done(progress):

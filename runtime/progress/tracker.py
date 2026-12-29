@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import TYPE_CHECKING
 
 from ..actions import Action
 from ..binding import Binding
-from ..snapshot import Snapshot
 from ..longtask import MAX_REPEATS, MOST_STEPS, RECENT_ACTIONS
 from ..loops import counted_times, is_looping, repeats_in_a_row, requested_key_repetitions, skips_loop_check
 from ..look import Picture, always
 from ..rows import is_forward_scroll
+from ..session_types import Report
+from ..snapshot import Snapshot
 from . import edits, readouts
 from .answered import Answers
 from .cycles import CYCLE, PlaceClicks, repeated_cycle
@@ -18,20 +18,20 @@ from .fingerprint import screen_fingerprint
 from .goals import Goal, Outcome, is_rejected
 from .identity import Identities, readback_origin
 from .messages import ALREADY_IN_FRONT, CHANGED_ELSEWHERE, CHANGES_SCREEN, COUNTER_CHANGED, DOCUMENT_APPEARED
-from .messages import GOAL_PENDING, NO_EFFECT, REJECTED, STUCK, UNKNOWN, UNOBSERVABLE, UNVERIFIED
+from .messages import NO_EFFECT, REJECTED, STUCK, UNKNOWN, UNOBSERVABLE, UNVERIFIED
 from .misses import Misses, enough_times, hold_back
+from .objectives import Objectives
 from .roundtrip import RoundTrips
 from .screen import Screen
 from .stagnation import calm, is_requested_repeat
 from .traces import Gesture
 
-if TYPE_CHECKING:
-    from ..session import Report
-
 
 class Progress:
     def __init__(self, report: Report, history: list[str], goal: Goal | None) -> None:
         self.report, self.history = report, history
+        self.objectives = Objectives(report)
+        goal = None if self.objectives.parts else goal
         self.goal, self._possible_goal = (None, goal) if goal and goal.may_name_a_place else (goal, None)
         self.reached = self.judge_objection_standing = self.on_watch = False
         self.current: Screen | None = None
@@ -51,7 +51,7 @@ class Progress:
         self.has_new_effect = self.needs_final_scroll = self.asked_to_act = self.saw_effect = False
         self._attempts: deque[tuple[int, int]] = deque(maxlen=MOST_STEPS)
         self._feedback, self._challenged, self._follows_unseen, self._moved_elsewhere = "", False, False, False
-        self._misses, self.cycle_steps, self._goal_reminders, self._no_effect_run = Misses(), 0, 0, 0
+        self._misses, self.cycle_steps, self._no_effect_run = Misses(), 0, 0
 
     @property
     def ineffective_run(self) -> int:
@@ -71,7 +71,7 @@ class Progress:
     @property
     def needs_fresh_read(self) -> bool:
         """A delayed observation cannot rely on the cached unchanged screen."""
-        return self._delayed
+        return self._delayed or self.objectives.challenged
 
     def confirm_target(self, snapshot: Snapshot, *, retry: bool = False) -> bool:
         """Recheck a pending counter or edit, retaining the deadline after an unrelated notice."""
@@ -139,7 +139,7 @@ class Progress:
         self.saw_effect = self.saw_effect or self.has_new_effect
         self.observed.add(fingerprint)
 
-        if self.goal is not None and not self._pending_edits and not self._still_pending(snapshot, action, counter_result):
+        if not self._pending_edits and not self._still_pending(snapshot, action, counter_result):
             return False
         step = action or self._unseen
         self._unseen = step if before and before.pixels and not after.pixels else None
@@ -149,14 +149,16 @@ class Progress:
         return not self.report.error
 
     def _still_pending(self, snapshot: Snapshot, action: Action | None, counter_result: Outcome | None) -> bool:
+        if self.goal is None:
+            self.reached = self.report.finished = self.objectives.observe(snapshot) and not self.on_watch
+            return not self.reached
         outcome = counter_result or self.goal.inspect(snapshot, action)
         if (self.goal.ends_at_list_end or self.goal.traverses_list) and is_forward_scroll(action):
             self.needs_final_scroll = self.goal.traversal.needs_final_scroll
         if outcome == Outcome.UNKNOWN:
             self.report.error = UNOBSERVABLE
         if outcome == Outcome.REACHED:
-            self.reached = True
-            self.report.finished = True
+            self.reached = self.report.finished = True
 
         return outcome == Outcome.PENDING
 
@@ -190,7 +192,8 @@ class Progress:
         self._challenged = self._challenged or bool(self._feedback)
         self.current = self.current and self.current.without_older_picture()
 
-        return [*self._clicks.notes(self._fingerprint()), *self.trips.notes(sees_content=sees_content)] if self.current else []
+        return [*self.objectives.notes(sees_content), *self._clicks.notes(self._fingerprint()),
+                *self.trips.notes(sees_content=sees_content)] if self.current else []
 
     def can_run(self, action: Action, snapshot: Snapshot | None = None) -> bool:
         """Stop loops and ask which readout matters before repeating an ambiguous press."""
@@ -214,12 +217,14 @@ class Progress:
 
     def sent(self, action: Action) -> None:
         """Note a timed line: what a window that moves by itself shows next says nothing of what one line did to it."""
+        self.objectives.reset()
         self._misses.clear(action.line())
         self.judge_objection_standing, self._has_sent_timed = False, True
 
     def applied(self, action: Action, snapshot: Snapshot | None = None, entry: int | None = None) -> None:
         """Record the initial state until the action's result can be observed, and the history entry that shows it."""
         self.judge_objection_standing = False
+        self.objectives.reset()
         self._misses.clear(action.line())
         if not self.current or action.verb not in CHANGES_SCREEN:
             return
@@ -231,7 +236,7 @@ class Progress:
         self.gesture = detail.surface.gesture(action) if (detail := self.current.detail) else None
         self._origin = self.current if self.gesture else None
         self._follows_unseen = self._last is not None       # the step before waits for a picture to be judged
-        self._last, self._entry, self._marked, self._goal_reminders = action, entry, None, 0
+        self._last, self._entry, self._marked = action, entry, None
         self._ran = self._ran.then(action, snapshot, entry, self.report.actions)
         attempt = self._identities.action(action, snapshot), self._fingerprint()
         self._attempts.extend([attempt] * counted_times(action, self.report))
@@ -276,17 +281,15 @@ class Progress:
 
     def request_finish(self) -> bool:
         """Allow one corrective turn when a planner declares an unverified success."""
+        if len(self.objectives.verified) < len(self.objectives.parts):
+            return self.objectives.recheck(self.history)
         if not self._feedback and not self.awaiting_effect and not self._pending_edits:
             self.report.finished = True
             return False
 
-        is_goal_missing = self.goal is not None and bool(self.goal.target) and not self.reached
-        if is_goal_missing and self._goal_reminders < MAX_REPEATS:
-            self._goal_reminders += 1
-            self.history.append(GOAL_PENDING.format(target=self.goal.target))
-            return True
-
-        if is_goal_missing or self._challenged or self._feedback == UNKNOWN:
+        if self.goal is not None and self.goal.target and not self.reached:
+            return self.objectives.remind(self.goal, self.history)
+        if self._challenged or self._feedback == UNKNOWN:
             self.report.error = UNVERIFIED
             return False
 

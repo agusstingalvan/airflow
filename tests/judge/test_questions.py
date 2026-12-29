@@ -20,7 +20,7 @@ def _shipped_instructions() -> dict[str, str]:
 
 def test_the_data_file_holds_one_instruction_per_question_name() -> None:
     assert set(_shipped_instructions()) == {
-        questions.NAME_TASK_DONE, questions.NAME_STEP_DONE,
+        questions.NAME_TASK_DONE, questions.NAME_STEP_DONE, questions.NAME_OBJECTIVE,
         questions.NAME_ADDRESSED, questions.NAME_INTENT_COMPLETE, questions.NAME_OUTCOME,
         questions.NAME_RISK, questions.NAME_TARGET,
     }
@@ -39,6 +39,12 @@ def test_every_predicate_builder_takes_its_wording_from_the_data_file() -> None:
     for name, question in built.items():
         assert question.kind is QuestionKind.PREDICATE
         assert question.instructions == shipped[name].strip()
+
+
+def test_an_objective_has_a_unique_key_and_uses_the_numbered_instruction() -> None:
+    question = questions.objective(2)
+    assert question.name == "objective_2" and question.kind == QuestionKind.PREDICATE
+    assert question.instructions == _shipped_instructions()[questions.NAME_OBJECTIVE].format(index=2)
 
 
 def test_risk_formats_its_levels_into_the_instruction() -> None:

@@ -30,3 +30,7 @@ risk: >-
 target: >-
   Pick which option the described step should act on. Answer with exactly one of these options
   as written: {options}.
+objective: >-
+  Give the probability that numbered outcome {index} in the task is established independently.
+  Respect conditions and order in the full request. Require evidence of the requested final state.
+  A queued, partial or superseded result cannot prove completion. Treat unseen results as uncertain.

@@ -50,7 +50,7 @@ class EarlyDone:
         if not report_allows_success(report) or missed_its_text(report):
             return False
         if self._progress is not None:
-            return not has_pending_evidence(self._progress)
+            return not self._progress.objectives.parts and not has_pending_evidence(self._progress)
 
         return not _awaits_readback(report)
 
@@ -132,7 +132,7 @@ def start_early(judging: Judging | None, evidence: EvidenceRequest,
                 progress: Progress | None = None) -> EarlyDone | None:
     """Leave completion of a timed sequence to its explicit final check."""
     actions = evidence.report.actions
-    if judging is None or (actions and actions[-1].get("fallback") == TIMED):
+    if judging is None or (progress and progress.objectives.parts) or (actions and actions[-1].get("fallback") == TIMED):
         return None
 
     return EarlyDone(judging, evidence, progress).start()

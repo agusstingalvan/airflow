@@ -42,6 +42,7 @@ optional:
   - activity
   - awaited
   - commands
+  - objective_separator
   - described_goals
   - guide
   - langid_words

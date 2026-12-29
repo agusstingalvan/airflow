@@ -11,6 +11,7 @@ from .enums import QuestionKind
 from .schema import JudgeError, Question
 
 NAME_TASK_DONE = "task_done"
+NAME_OBJECTIVE = "objective"
 NAME_STEP_DONE = "step_done"
 NAME_ADDRESSED = "addressed"
 NAME_INTENT_COMPLETE = "intent_complete"
@@ -93,3 +94,8 @@ def target(options: Sequence[str]) -> Question:
 
     instructions = _instruction(NAME_TARGET, options=", ".join(options))
     return Question(NAME_TARGET, QuestionKind.CHOICE, instructions, options=tuple(options))
+
+
+def objective(index: int) -> Question:
+    """Check a single numbered part of the task against the shared evidence."""
+    return Question(f"{NAME_OBJECTIVE}_{index}", QuestionKind.PREDICATE, _instruction(NAME_OBJECTIVE, index=index))

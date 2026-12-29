@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from threading import Lock
 
 from ..judge import factory
@@ -88,17 +88,19 @@ class Judging:
 
     def answer(self, question: Question, evidence: Evidence, timeout_in_seconds: float) -> Answer | None:
         """Ask one question of probability, or None when the judge fell back or could not answer in time."""
+        return model_answer(self.answers([question], evidence, timeout_in_seconds), question.name)
+
+    def answers(self, questions: Sequence[Question], evidence: Evidence, timeout_in_seconds: float) -> list[Answer]:
+        """Ask related questions in one request with one timeout."""
         started = time.perf_counter()
         self._begin_request()
         try:
-            answers = self.judge.decide([question], evidence, timeout_in_seconds)
+            return self.judge.decide(questions, evidence, timeout_in_seconds)
         except JudgeError:
-            return None
+            return []
         finally:
             self._record(time.perf_counter() - started)
             self._end_request()
-
-        return model_answer(answers, question.name)
 
     def record_objection(self) -> None:
         """Count a declared done the judge sent back for another look."""
