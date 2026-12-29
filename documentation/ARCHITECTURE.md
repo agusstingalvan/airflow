@@ -843,8 +843,9 @@ and `wait enabled "Continue"` until a control with that name can be used. While 
   `long_task.wait_ceiling_s`, which ends the wait. A stop ends it at once.
 - Words that are there already run nothing: a turn opens at once and says so. The same words asked again wait for a new
   text that has them.
-- The history says what came, or why the wait ended with its lines as not run. A reply with only `wait` then sets the same
-  wait up again with its lines (`hold.py`), which a quiet turn of the fast model does too.
+- The history records why a wait ended and which lines ran. After a timeout or unrelated news, a reply with only
+  `wait` resumes the pending lines (`hold.py`). If a numeric condition is already met on the initial read, the
+  queued lines expire. A later crossing needs a new action from the planner.
 
 Words drawn in the pixels alone are not seen, nor is a sentence that a page splits over several texts.
 

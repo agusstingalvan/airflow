@@ -107,8 +107,9 @@ class WordWaits:
             return None
 
         left = tuple(islice(plan, MOST_LINES_KEPT))
-        if outcome.ending in (Ending.ALREADY, Ending.NEVER, Ending.NEWS):
-            self._kept = _Kept(action, left, planned, was_there=is_known or outcome.ending is Ending.ALREADY)
+        already = outcome.ending is Ending.ALREADY
+        if outcome.ending in (Ending.NEVER, Ending.NEWS) or (already and not trap.words.is_comparison):
+            self._kept = _Kept(action, left, planned, was_there=is_known or already)
         self.history.append(told(action, outcome, longest))
         self.history.extend(NOT_RUN.format(line=_with_its_control(line, planned)) for line in left)
 

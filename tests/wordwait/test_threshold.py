@@ -4,6 +4,7 @@ import pytest
 
 from runtime.binding import Binding
 from runtime.snapshot import Snapshot
+from tests.support.watch_fakes import TURN_SECONDS
 from tests.wordwait.test_session import CUE_AT, MOST_SECONDS_TO_ACT, Page
 
 REQUEST = "When the progress crosses the threshold, press the button."
@@ -74,3 +75,21 @@ def test_a_threshold_already_met_requires_a_fresh_decision() -> None:
     assert not page.ex.ran
     assert "already met" in page.history(1)
     assert "Name words" not in page.history(1)
+
+
+@pytest.mark.parametrize(("reply", "expected"), [
+    ("wait", []),
+    ('wait words "Upload" "> 80%"', []),
+    ('wait words "Upload" "> 80%"\npress #2', ["press #2"]),
+])
+def test_a_later_crossing_requires_a_new_action_after_a_satisfied_read(reply: str, expected: list[str]) -> None:
+    def changed(now: float, screen: Snapshot) -> Snapshot:
+        value = "79%" if TURN_SECONDS <= now < CUE_AT else "82%"
+        row = (NAME, value)
+        return replace(screen, binding=Binding("window"), texts=list(row), status_rows=(row,))
+
+    page = Page(lambda now, ran: "", WAIT.format(condition="> 80%"), reply, changed=changed)
+    page.ask(REQUEST)
+
+    assert "already met" in page.history(1)
+    assert page.ex.ran == expected
