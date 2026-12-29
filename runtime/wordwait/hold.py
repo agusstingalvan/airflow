@@ -12,6 +12,7 @@ from ..redrawn import tied_by_name
 from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import LONGEST_IN_SECONDS, MOST_LINES_KEPT
+from .rows import is_complete
 from .telling import NOT_RUN, told
 from .trap import Outcome, WordTrap
 from .words import AwaitedWords
@@ -97,7 +98,7 @@ class WordWaits:
             return None
 
         left = tuple(islice(plan, MOST_LINES_KEPT))
-        if outcome.ending is not Ending.LOST:
+        if outcome.ending in (Ending.ALREADY, Ending.NEVER, Ending.NEWS):
             self._kept = _Kept(action, left, planned, was_there=is_known or outcome.ending is Ending.ALREADY)
         self.history.append(told(action, outcome, longest))
         self.history.extend(NOT_RUN.format(line=_with_its_control(line, planned)) for line in left)
@@ -106,7 +107,7 @@ class WordWaits:
 
     def _read(self, original: Snapshot) -> Snapshot:
         now = self.read()
-        if is_same_window(original, now) and not (now.stats.get("window") or {}).get("error"):
+        if is_same_window(original, now) and is_complete(now):
             self.watch.saw(now, QUICK_READ)
 
         return now

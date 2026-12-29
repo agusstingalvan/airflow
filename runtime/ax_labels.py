@@ -141,9 +141,9 @@ class StaticText:
     def __init__(self, document: bool = False) -> None:
         self.document = document
         self.labels: list[str] = []
-        self.rows: list[tuple[str, str]] = []
+        self.rows: list[tuple[str, ...]] = []
         self.duplicate_row_names: set[str] = set()
-        self._row_names: set[str] = set()
+        self.row_names: set[str] = set()
         self.whole: dict[str, None] = {}      # every text in full, also past what a planner is shown
         self.excluded: set[int] = set()
         self.out_of_view: dict[str, None] = {}
@@ -160,12 +160,13 @@ class StaticText:
             return
 
         folded = name.casefold()
-        if folded in self._row_names:
+        if folded in self.row_names:
             self.duplicate_row_names.add(folded)
-        self._row_names.add(folded)
+        self.row_names.add(folded)
 
-        if len(children) == 2 and (status := _visible_cell(children[1], secure)):
-            self.rows.append((name, status))
+        cells = tuple(_visible_cell(child, secure) for child in children[1:])
+        if cells and all(cells):
+            self.rows.append((name, *cells))
 
     def pass_by(self, node: dict, protected: bool) -> None:
         """Keep apart what a page says where it is scrolled out of view: only what a step adds there is told."""

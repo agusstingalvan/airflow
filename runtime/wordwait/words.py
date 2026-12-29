@@ -7,6 +7,7 @@ from functools import cache
 from .. import negation
 from ..lang import available, document, fold
 from .limits import LEAST_STEM_LETTERS
+from .threshold import Threshold, has_operator
 
 _WORD = re.compile(r"\d+(?:[.,:]\d+)*|[^\W_]+")
 
@@ -19,6 +20,8 @@ class AwaitedWords:
         self._words = tuple(map(_stems, words_of(text)))
         self._is_negated = negation.negates(text, language)
         self.row = (parts[0], parts[1]) if len(parts) == 2 and all(parts) and not self._is_negated else None
+        self.is_comparison = has_operator(text)
+        self.threshold = Threshold.parse(self.row[1]) if self.row and self.is_comparison else None
         self.has_figures = any(character.isdigit() for character in text)
 
     def __bool__(self) -> bool:

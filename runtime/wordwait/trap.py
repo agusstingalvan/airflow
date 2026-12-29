@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from ..revision import is_same_window
 from .enums import Ending, Mode
 from .limits import MOST_READS_TO_SETTLE, READS_THAT_CONFIRM, SECONDS_BETWEEN_READS, SECONDS_GONE, STEP_IN_SECONDS
-from .rows import changed_status, has_row
+from .rows import changed_status, has_row, initial_status, is_complete
 from .said import Said, are_new
 
 if TYPE_CHECKING:
@@ -53,8 +53,21 @@ class WordTrap:
             if not is_same_window(before, settled):
                 return Outcome(Ending.LOST)
             before = settled
+        if not is_complete(before):
+            return Outcome(Ending.UNCLEAR)
+
         self._before, self._said_before = before, Said.by(before, self.mode)
-        self._had_words = self._said_before.with_words(self.words, self.mode)
+        row = self.words.row if self.mode is Mode.WORDS else None
+        if row and has_row(before, row[0]):
+            matches = initial_status(before, self.words)
+            if matches is None:
+                return Outcome(Ending.UNCLEAR)
+            self._had_words = matches
+        elif self.words.is_comparison:
+            return Outcome(Ending.UNCLEAR)
+        else:
+            self._had_words = self._said_before.with_words(self.words, self.mode)
+
         is_already = not self._had_words if self.mode is Mode.GONE else bool(self._had_words)
         if not self.words or is_already and not is_known:
             return Outcome(Ending.ALREADY, tuple(self._had_words))
@@ -64,16 +77,20 @@ class WordTrap:
     def spring(self, longest_in_seconds: float) -> Outcome:
         """Read the window again and again until the words come, something else does or the time is up."""
         clock = self.pace.clock
-        began = clock()
+        deadline = clock() + longest_in_seconds
         while not self.pace.stopped():
             read_at = clock()
+            if read_at >= deadline:
+                return Outcome(Ending.NEVER)
             outcome = self._look()
+            if outcome and outcome.ending in (Ending.LOST, Ending.STOPPED):
+                return outcome
+            if clock() >= deadline:
+                return Outcome(Ending.NEVER)
             if outcome is not None:
                 return outcome
-            if clock() - began >= longest_in_seconds:
-                return Outcome(Ending.NEVER)
 
-            self._rest(read_at, clock() - read_at)
+            self._rest(read_at, clock() - read_at, deadline)
 
         return Outcome(Ending.STOPPED)
 
@@ -90,9 +107,9 @@ class WordTrap:
 
         return before
 
-    def _rest(self, read_at: float, spent: float) -> None:
+    def _rest(self, read_at: float, spent: float, deadline: float = float("inf")) -> None:
         """Let the app work: at most half of the time goes to reading it, however slow it answers."""
-        until = read_at + max(SECONDS_BETWEEN_READS, 2 * spent)
+        until = min(deadline, read_at + max(SECONDS_BETWEEN_READS, 2 * spent))
         remaining = until - self.pace.clock()
         while remaining > 0 and not self.pace.stopped():
             step = min(STEP_IN_SECONDS, remaining)
@@ -101,16 +118,17 @@ class WordTrap:
 
     def _look(self) -> Outcome | None:
         now = self._read_once()
-        if now is None:
-            return None
         if self.pace.stopped():
             return Outcome(Ending.STOPPED)
-        if not is_same_window(self._before, now):
+        if now is not None and not is_same_window(self._before, now):
             return Outcome(Ending.LOST)
+        if now is None or not is_complete(now):
+            self._confirmed = 0
+            return None
 
         row = self.words.row if self.mode is Mode.WORDS else None
         if row and (has_row(self._before, row[0]) or has_row(now, row[0])):
-            if matched := changed_status(self._before, now, row):
+            if matched := changed_status(self._before, now, self.words):
                 return Outcome(Ending.CAME, (matched,), now)
             return self._other_news(Said.by(now, self.mode))
 

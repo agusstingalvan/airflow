@@ -48,7 +48,7 @@ class Sightings:
     def see(self, reader: str, snapshot: Snapshot) -> None:
         """Compare a read with the one before it by the same reader: two readers may not list the same texts."""
         self._figures.see(snapshot.texts)
-        rows = frozenset(f"{name} {status}" for name, status in snapshot.status_rows)
+        rows = frozenset(" ".join(row) for row in snapshot.status_rows)
         shown = (frozenset(snapshot.texts), _labels(snapshot), rows)
         before = self._reads.get(reader)
         self._reads[reader] = shown

@@ -15,4 +15,5 @@ class Ending(StrEnum):
     NEWS = "news"            # something else came, for the planner to judge
     NEVER = "never"
     LOST = "lost"            # another window or page is in front
+    UNCLEAR = "unclear"
     STOPPED = "stopped"

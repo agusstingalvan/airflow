@@ -24,7 +24,7 @@ class Said:
 
         return cls(frozenset((*(snapshot.whole_texts or snapshot.texts), *(element.label for element in shown))) - {""},
                    frozenset(element.label for element in shown if element.enabled) - {""},
-                   frozenset(f"{name} {state}" for name, state in snapshot.status_rows))
+                   frozenset(" ".join(row) for row in snapshot.status_rows))
 
     def with_words(self, words: AwaitedWords, mode: Mode) -> list[str]:
         """The texts that have all the words, in the same order on every read."""

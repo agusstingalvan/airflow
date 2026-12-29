@@ -235,8 +235,9 @@ class Snapshot:
     placed: tuple[Mark, ...] = ()              # the short texts and tiles of a page, each at its place
     whole_texts: tuple[str, ...] = field(default=(), repr=False)      # every text in full, for a wait on this Mac
     texts_out_of_view: tuple[str, ...] = field(default=(), repr=False)     # of a page, where it is scrolled away
-    status_rows: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    status_rows: tuple[tuple[str, ...], ...] = field(default=(), repr=False)
     duplicate_row_names: frozenset[str] = field(default_factory=frozenset, repr=False)
+    row_names: frozenset[str] = field(default_factory=frozenset, repr=False)
 
     @property
     def is_windowless(self) -> bool:
@@ -268,8 +269,7 @@ class Snapshot:
         the menus, only items with a keyboard shortcut: history, bookmarks, recent files and
         window lists have none."""
         projection = Projection(private=private, values=values, max_elements=max_elements,
-                                max_menu=max_menu, max_texts=max_texts,
-                                menu_shortcuts_only=menu_shortcuts_only)
+                                max_menu=max_menu, max_texts=max_texts, menu_shortcuts_only=menu_shortcuts_only)
         return self.render(projection)
 
     def render(self, projection: Projection) -> str:

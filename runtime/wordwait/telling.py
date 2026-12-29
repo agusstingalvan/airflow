@@ -21,6 +21,7 @@ UNMET = {
     Ending.NEWS: "it has not come, but this did: {texts}",
     Ending.NEVER: "it has not come in {seconds:g} s; what says it may have other words, or be in another section",
     Ending.LOST: "it has not come, and another window or page is in front",
+    Ending.UNCLEAR: "cannot verify this condition on the current read. Check the visible labels before trying again",
 }
 WENT = "it has not come, but other texts went"
 GO_ON = "To go on with it and the lines under it, reply only wait"
@@ -34,8 +35,8 @@ def told(action: Action, outcome: Outcome, seconds: float) -> str:
 
 
 def _how(outcome: Outcome, mode: Mode, has_texts: bool) -> str:
-    if outcome.ending is Ending.LOST:
-        return UNMET[Ending.LOST]
+    if outcome.ending in (Ending.LOST, Ending.UNCLEAR):
+        return UNMET[outcome.ending]
     if outcome.ending is Ending.CAME:
         return CAME[mode]
     if outcome.ending is Ending.ALREADY:
