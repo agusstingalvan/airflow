@@ -15,8 +15,7 @@ from .axtree import Snapshot
 from .completions import CUT_REPLY, ReplyCut, StreamFailure, actions_from_stream
 from .errors import BrainError, Interrupted
 from .interruption import guarded_lines
-from .prompt import LOOK_LINE as LOOK_LINE, _read_prompt_file as _read_prompt_file
-from .prompt import system_prompt
+from .prompt import LOOK_LINE as LOOK_LINE, _read_prompt_file as _read_prompt_file, system_prompt
 from .providers import registry as provider_directory
 from .request import element_counts as element_counts, pictured_frame as pictured_frame
 from .request import screen_text as screen_text, standing_message, task_screen_text as task_screen_text
@@ -70,6 +69,7 @@ def request_timeout(provider: str, timeout: float) -> httpx.Timeout:
 class ChatBrain:
     route: str = ""
     limited_reasoning: bool = False
+    automatic_priority: bool = True
     selected_model: str | None = None
     guard: Callable[[], None] | None = None
     reasoning_memory: model_options.ReasoningMemory = model_options.REASONING_MEMORY
@@ -249,7 +249,7 @@ class ChatBrain:
             limited_reasoning=(self.limited_reasoning and not attempt.leaves_thought_out
                                or attempt.reasoning_error is not None),
             is_latency_routed=(self.is_latency_routed
-                               or call.route == model_options.LIVE_ROUTE and self._is_default_openrouter()))
+                               or self.automatic_priority and call.route == model_options.LIVE_ROUTE and self._is_default_openrouter()))
         body = model_options.chat_body(request, self.reasoning_memory)
         body = localrequest.fitted(body, self, was_refused_picture=attempt.dropped_picture)
         call.effective_route = model_options.effective_route(self.provider, body)

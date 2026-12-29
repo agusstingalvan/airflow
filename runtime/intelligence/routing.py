@@ -98,7 +98,13 @@ class Routing:
 
         is_activity = self._is_activity(request)
 
-        if live := self._live_model(request):          # as strong as a rescue at least, and quicker
+        live = self._live_model(request)
+        if live and recovery and self.policy.allow_recovery and self.policy.recovery_model:
+            rescue = self._recovery_route(request, recovery, tier, is_activity)
+            if rescue and rescue.model == self.policy.recovery_model:
+                return self._clear_complex_route(request, rescue)
+
+        if live:
             category = LIVE_ROUTE if is_moment_near(request) else LIVE_SETUP_ROUTE
             return self._clear_complex_route(request, Route(category, live, reasoning=self.policy.reasoning, tier=tier))
 

@@ -92,6 +92,11 @@ class GuideBrain:
         object.__setattr__(self, "_is_active", is_active)
         object.__setattr__(self, "plan", self._wrap(brain.plan))
 
+    @property
+    def planner(self) -> Brain:
+        """Expose the configured planner for inspection without replacing its guide gate."""
+        return self._brain
+
     def _wrap(self, underlying):
         # wraps keeps the planner's own plan signature, so the session passes it the same arguments.
         @functools.wraps(underlying)
