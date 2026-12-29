@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from benchmark.realtimebench.freeze import task_lock
 from benchmark.realtimebench.record import KEYS, Recorder
+from benchmark.realtimebench.routing import pin_planner
 from runtime import axtree, negation, surface, target
 from runtime.__main__ import CommandLine
 from runtime.actions import VERBS, Action
@@ -181,6 +182,12 @@ class DesktopCommand(CommandLine):
 
     def _dispatch_text(self, live: LiveCommand, language: str) -> int:
         try:
+            try:
+                pin_planner(live.cloud.brain if live.cloud else None)
+            except ValueError as error:
+                print(f"{HALT}: {error}", file=sys.stderr)
+                return 2
+
             return self._episode(live)
         finally:
             target.clear()

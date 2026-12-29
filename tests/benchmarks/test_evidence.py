@@ -12,8 +12,9 @@ from PIL import Image
 from benchmark.desktop import delegate
 from benchmark.realtimebench.export import export
 from benchmark.realtimebench.frames import page_frame
-from benchmark.realtimebench.freeze import MODELS, describe, validate_policy
+from benchmark.realtimebench.freeze import MODELS, describe
 from benchmark.realtimebench.record import MAX_PENDING, Recorder
+from benchmark.realtimebench.routing import pin_policy
 from runtime import axtree, look, picturebudget, preferences
 from runtime.actions import Action
 from runtime.binding import Binding
@@ -29,7 +30,7 @@ from tests.support.axfakes import CountingAX, FakeReader
 WINDOW = (0, 0, 600, 400)
 PAGE = (0, 100, 600, 300)
 FROZEN = {"resolution": [600, 400, 2]}
-MODEL = MODELS["precise"]
+MODEL = MODELS["fast"]
 
 
 def picture() -> Picture:
@@ -135,11 +136,12 @@ def test_a_broken_frame_still_leaves_an_interruption_record(tmp_path: Path) -> N
     assert json.loads((recorder.folder / "trajectory.jsonl").read_text())["missing"] == "write"
 
 
-def test_frozen_routing_keeps_limits_and_rejects_adaptive_choices() -> None:
+def test_frozen_routing_keeps_limits_and_disables_adaptive_choices() -> None:
     policy = Policy(primary="key", profile="precise", limit_cents=100)
-    validate_policy(policy)
-    with pytest.raises(ValueError):
-        validate_policy(replace(policy, adaptive=True))
+    pinned = pin_policy(replace(policy, adaptive=True))
+
+    assert pinned.limit_cents == 100 and not pinned.adaptive
+    assert pinned.model == MODEL and not pinned.allow_recovery
 
 
 def create_pass(run: Path) -> None:

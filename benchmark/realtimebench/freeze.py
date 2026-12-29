@@ -10,14 +10,14 @@ from hashlib import sha256
 from pathlib import Path
 
 from runtime import cloud, environment, ground, look, picturebudget, preferences, support
-from runtime.intelligence.policy import Policy, read_policy, recommended
+from runtime.intelligence.policy import Policy, effective_policy, read_policy
 from runtime.pictureencoding import Picture
+
+from .routing import MODELS, pin_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENT = Path(__file__).with_name("airflow.toml")
 LAUNCHER_SHA = "ded137a2286e44e025b09a32c206009113af2644a1ccf3d9972530b40b19f716"
-MODELS = {"precise": "openai/gpt-6.3-astra", "fast": "deepseek/deepseek-v4.1-flash-1214:nitro",
-          "balanced": "openai/gpt-6.2-sol"}
 LOCK = "freeze.json"
 
 
@@ -27,14 +27,6 @@ def revision() -> str:
         raise ValueError("Use a clean checkout. Keep run files outside the checkout.")
 
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-
-
-def validate_policy(policy: Policy) -> None:
-    """Keep the Precision routing rules and the account's own spending limits."""
-    expected = Policy(primary="key", profile="precise", limit_cents=policy.limit_cents,
-                      alert_percent=policy.alert_percent)
-    if policy != expected or any(recommended("key", tier) != model for tier, model in MODELS.items()):
-        raise ValueError("Use OpenRouter, Automatic, Precision and default routing without fallback.")
 
 
 def configuration(launcher: Path) -> dict[str, object]:
@@ -51,12 +43,12 @@ def configuration(launcher: Path) -> dict[str, object]:
 
     folder = Path(support.APPLICATION_SUPPORT).expanduser() / support.FOLDER_NAME
     policy = read_policy(folder / "intelligence.json")
-    return describe(revision(), saved, policy)
+    return describe(revision(), saved, effective_policy(policy, "key"))
 
 
 def describe(commit: str, saved: preferences.Preferences, policy: Policy) -> dict[str, object]:
     """Bind the exact code, model selection and rendering policy to a private fingerprint."""
-    validate_policy(policy)
+    policy = pin_policy(policy)
     settings = json.dumps([asdict(saved), asdict(policy)], sort_keys=True).encode()
     return {
         "revision": commit, "launcher_sha256": LAUNCHER_SHA, "agent_sha256": sha256(AGENT.read_bytes()).hexdigest(),

@@ -17,7 +17,8 @@ from runtime.result import Result
 from runtime.snapshot import Snapshot
 
 from .frames import Frame, page_bounds, page_frame
-from .freeze import MODELS, resolution
+from .freeze import resolution
+from .routing import MODELS
 
 MAX_PENDING = 16
 MAX_FLUSH_SECONDS = 4

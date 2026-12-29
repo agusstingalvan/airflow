@@ -7,11 +7,14 @@ terminal Accessibility, Screen Recording and Input Monitoring. Keep Chrome and m
 
 ## Prepare once
 
-Use Airflow's saved OpenRouter account with Automatic model selection, Precision priority, default
-routing, no fallback account, Act mode and pictures on every turn. Leave existing spending limits
-in place. The policy uses GPT-6.3 Astra and can use DeepSeek V4.1 Flash 1214 Nitro for quiet
-watches. The freeze also pins the balanced recommendation. Remove shell overrides for the brain,
-model, look model and strictness. Keep the same zoom, window size and display across all runs.
+Use Airflow's saved OpenRouter account, Act mode, the default judge model and pictures on every
+turn. The desktop process pins DeepSeek V4.1 Flash 1214 Nitro for planning, pictures, watches
+and any cloud judge requests. It disables adaptive routing, model upgrades and backup accounts.
+Your saved model preferences and spending limits stay intact. Remove shell overrides for the
+brain, model, look model and strictness. Keep the same zoom, window size and display across runs.
+
+Use a fresh directory for this series. Earlier freezes with other models are incompatible.
+Keep the previous files for reference and use the new checkout for all three runs.
 
 Save the [official launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/examples/desktop_agents/launch.py)
 unchanged as `~/realtime-bench/launch.py`. Open the [setup page](https://realtimeagents.org/test/)
@@ -19,7 +22,7 @@ before creating a run. From the checkout, run the following commands and return 
 the eight-second countdown.
 
 ```bash
-.venv/bin/python -m pytest -q tests/benchmarks/test_evidence.py tests/benchmarks/test_desktop.py tests/benchmarks/test_tab.py
+.venv/bin/python -m pytest -q tests/benchmarks/test_{flash,evidence,desktop,tab}.py
 .venv/bin/python -m benchmark.realtimebench.prepare "$HOME/realtime-bench"
 ```
 
