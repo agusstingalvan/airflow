@@ -71,7 +71,7 @@ def has_pending_evidence(progress: Progress | None) -> bool:
     if progress is None:
         return False
 
-    return progress.awaiting_effect or progress.has_pending_edits
+    return progress.awaiting_effect or progress.has_pending_edits or progress.objectives.unsettled
 
 
 def should_replan(completion: Completion, judging: Judging | None) -> bool:
@@ -97,6 +97,8 @@ def should_replan(completion: Completion, judging: Judging | None) -> bool:
         report.answer = ""
         progress.history.append(SELECT_FIRST)
         return True
+    if progress.objectives.unsettled:
+        return progress.request_finish()
     if progress.objectives.parts and judging is not None and not progress.objectives.all_local:
         return recheck(progress, completion.evidence, judging)
     if progress.objectives.parts or progress.goal is not None or judging is None:

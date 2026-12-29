@@ -19,8 +19,10 @@ class AwaitedWords:
         self._language, text = language, " ".join(parts)
         self._words = tuple(map(_stems, words_of(text)))
         self._is_negated = negation.negates(text, language)
-        self.row = (parts[0], parts[1]) if len(parts) == 2 and all(parts) and not self._is_negated else None
         self.is_comparison = has_operator(text)
+        self.column = parts[1] if len(parts) == 3 and has_operator(parts[-1]) else ""
+        structured = len(parts) == 2 or bool(self.column)
+        self.row = (parts[0], parts[-1]) if structured and all(parts) and not self._is_negated else None
         self.threshold = Threshold.parse(self.row[1]) if self.row and self.is_comparison else None
         self.has_figures = any(character.isdigit() for character in text)
 

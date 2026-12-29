@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+from ..binding import Binding
 from ..lang import available, document
 from ..longtask import MAX_REPEATS
 from ..quoted import find_spans, is_inside
@@ -11,6 +12,7 @@ from ..wordwait.reads import is_complete
 from .described import visible_goal
 from .goals import Goal, Outcome
 from .messages import GOAL_PENDING, UNVERIFIED
+from .quantities import Balance, balances
 
 MOST_OBJECTIVES = 8
 RECHECK = ("Inspect each pending result separately. Reconcile existing commitments before doing more. "
@@ -39,6 +41,8 @@ class Objectives:
         """Keep separate evidence for each explicit clause of a compound request."""
         self.report = report
         self._reminders = 0
+        self._balances: list[Balance] = []
+        self._outstanding: dict[str, tuple[int, Binding]] = {}
         self.parts = _parts(report)
         goals = [visible_goal(part, report.lang) for part in self.parts]
         self.local = {index: goal for index, goal in enumerate(goals, 1)
@@ -50,6 +54,7 @@ class Objectives:
 
     def observe(self, snapshot: Snapshot) -> bool:
         """Require simultaneous evidence for visible final states, refreshing even earlier matches."""
+        self._reconcile(snapshot)
         if not self.local:
             return False
 
@@ -58,16 +63,40 @@ class Objectives:
             self.verified.update(index for index, goal in self.local.items()
                                  if goal.inspect(snapshot) == Outcome.REACHED)
 
-        return self.all_local and len(self.verified) == len(self.parts)
+        return self.all_local and not self.unsettled and len(self.verified) == len(self.parts)
+
+    def _reconcile(self, snapshot: Snapshot) -> None:
+        self._balances = []
+        if not snapshot.binding or not snapshot.app.get("pid"):
+            return
+
+        origin = snapshot.app["pid"], snapshot.binding
+        for balance in balances(self.report, snapshot):
+            if self._outstanding.get(balance.name, origin) != origin:
+                continue
+
+            self._balances.append(balance)
+            if balance.unsettled:
+                self._outstanding[balance.name] = origin
+            else:
+                self._outstanding.pop(balance.name, None)
+
+    @property
+    def unsettled(self) -> bool:
+        """Retain unconfirmed quantities even if a new view hides their rows."""
+        return bool(self._outstanding)
 
     def notes(self, sees_content: bool = False) -> list[str]:
         """Refer to clauses by number so a private view need not repeat any content."""
+        notes = [balance.note() for balance in self._balances] if sees_content else []
+        if self.unsettled:
+            notes.append("A requested quantity is still unverified. Revisit the current totals before repeating any step.")
         if not self.parts:
-            return []
+            return notes
 
         items = [f"{index} {'verified' if index in self.verified else 'pending'}"
                  for index in range(1, len(self.parts) + 1)]
-        return ["Requested outcomes in order: " + ", ".join(items) + ". " + RECHECK]
+        return [*notes, "Requested outcomes in order: " + ", ".join(items) + ". " + RECHECK]
 
     def recheck(self, history: list[str]) -> bool:
         """Give an unproven claim one more inspection before returning an unverified result."""

@@ -137,8 +137,7 @@ def _context_items(reader) -> list[tuple]:
 
 
 def forget_menus(is_in_page: bool = False) -> None:
-    """Forget what was read before Airflow acted: any kept read of a window (runtime/reuse.py) through the count of
-    actions, and the menus, which stay after an action inside a page: a page does not change its app's menus."""
+    """Invalidate cached window and menu reads after an action."""
     if not is_in_page:
         _MENU.clear()
     _ACTIONS[0] += 1
@@ -202,7 +201,6 @@ def capture(reader, app: dict | None = None, menus: bool = True, max_nodes: int 
 
     set_ax_flags(reader, app)
     context = _context_items(reader) if _is_menu_of(app["pid"]) else []
-    # While a context menu is open it is all there is to act on: of its window only the title is read.
     info, wstats = (undermenu.read_window(reader, int(app["pid"])) if context else
                     reader.window(app["pid"], Limits(max_nodes=max_nodes, budget_s=budget_s)))
     window = _window_read(info.get("tree") or {}, max_offscreen, document)
@@ -217,12 +215,12 @@ def capture(reader, app: dict | None = None, menus: bool = True, max_nodes: int 
     if menus and not context:
         menu, mstats = menu_elements(reader, app["pid"], info.get("title") or "", len(elements) + 1)
         elements += menu
-
     on_top = scope.CONTEXT_MENU if context else wstats.get("scope", "")
     return Snapshot(app=app, window=info.get("title") or "", elements=elements, texts=window.static.labels,
                     excluded_texts=frozenset(window.static.excluded), whole_texts=tuple(window.static.whole),
                     texts_out_of_view=tuple(window.static.out_of_view), taken=time.time(),
                     status_rows=tuple(window.static.rows), row_names=frozenset(window.static.row_names),
+                    row_headings=window.static.headings,
                     duplicate_row_names=frozenset(window.static.duplicate_row_names),
                     dialog=window.dialog, context_menu=bool(context), scope=on_top,
                     placed=() if window.surface else placed.marks(info.get("tree") or {}, secure_roles()),
@@ -256,6 +254,8 @@ def _window_read(tree: dict, max_offscreen: int, document: bool = False) -> _Win
         if hidden and (role == "AXStaticText" or read.hidden_count >= max_offscreen):
             read.static.pass_by(node, protected)
             continue
+        if content and role == "AXTable":
+            read.static.add_table(node, secure_roles())
         if content and (role in ax_labels.ROW_ROLES or node.get("subrole") == "AXListItem"):
             read.static.add_row(node, secure_roles())
         if not protected and (role == "AXStaticText" or document and role in ax_labels.DOCUMENT_ROLES):

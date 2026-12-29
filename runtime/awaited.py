@@ -17,6 +17,9 @@ STAY_ON_WATCH = (
     ' For one cell changing in an otherwise stable visible row, use wait words "unique first cell" "exact new status".'
     ' For its only numeric cell crossing a boundary use wait words "unique first cell" ">= 80%" with <, <=, > or >=,'
     ' a decimal point if needed and the displayed unit.'
+    ' With several numbers use wait words "unique first cell" "exact column header" ">= 80%".'
+    ' Subtract both confirmed and still pending units from the requested total before submitting more.'
+    ' Verify the final total separately.'
     " Give the words of the request that tell the event from a similar one: what happens, to what, and always who "
     "it is for or by. A text that lacks one only gives you a turn. wait gone \"loading\" and wait enabled \"button "
     "name\" work alike. Only when the picture already shows the very thing that will change, such as a light that "

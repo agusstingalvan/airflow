@@ -27,7 +27,7 @@ UNMET = {
 WENT = "it has not come, but other texts went"
 GO_ON = "To go on with it and the lines under it, reply only wait"
 COMPARISON = (
-    'cannot verify this comparison. It needs a unique visible row with one numeric cell and a matching unit. '
+    'cannot verify this comparison. It needs a unique visible row with one numeric cell or an exact column header and a matching unit. '
     'Check the current value. If still pending, use wait "what must change" alone and reassess on the next view'
 )
 MET = "condition already met on the initial read at {texts}. Check the current value before deciding whether to act"

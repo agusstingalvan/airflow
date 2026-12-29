@@ -1533,3 +1533,7 @@ commands:
     key_right: ["[<press>] (right arrow|arrow right) [key]"]
 
 objective_separator: '(?:[;\n]+|(?:[.!?]\s+|\s+(?:and(?: then)?|then)\s+)(?=(?:wait|set|adjust|choose|select|pick|book|reserve|order|buy|add|send|submit|complete|confirm|schedule|create|save|keep|maintain|monitor|check|verify|pay|cancel|remove|update|deliver|ship|register|fill|transfer|place|collect|reach|ensure|\d+)\b))'
+quantities:
+  confirmed: [confirmed, completed, filled, delivered]
+  pending: [pending, outstanding, queued]
+  between: '(?:units? of )?'

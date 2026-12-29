@@ -281,7 +281,7 @@ class Progress:
 
     def request_finish(self) -> bool:
         """Allow one corrective turn when a planner declares an unverified success."""
-        if len(self.objectives.verified) < len(self.objectives.parts):
+        if self.objectives.unsettled or len(self.objectives.verified) < len(self.objectives.parts):
             return self.objectives.recheck(self.history)
         if not self._feedback and not self.awaiting_effect and not self._pending_edits:
             self.report.finished = True

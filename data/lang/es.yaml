@@ -1759,3 +1759,7 @@ commands:
     key_right: ["[<press>|<key>] [tecla] (flecha|flechita) [para|hacia] derecha"]
 
 objective_separator: '(?:[;\n]+|(?:[.!?]\s+|\s+(?:y(?: después| luego)?|después|luego)\s+)(?=(?:(?:esper|ajust|seleccion|reserv|compr|agreg|envi|mand|complet|confirm|program|cre|guard|monitore|revis|verific|pag|cancel|entreg|registr|llen|alcanz|asegur)(?:a|á|ar)|elegí|elegir|pedí|pedir|mantené|mantener|transferí|transferir|\d+)\b))'
+quantities:
+  confirmed: [confirmado, confirmados, completado, completados, entregado, entregados]
+  pending: [pendiente, pendientes, en cola]
+  between: '(?:unidades? de )?'

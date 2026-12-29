@@ -43,6 +43,7 @@ optional:
   - awaited
   - commands
   - objective_separator
+  - quantities
   - described_goals
   - guide
   - langid_words

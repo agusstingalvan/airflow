@@ -184,8 +184,7 @@ class Projection:
         return is_listed or not self.menu_shortcuts_only
 
     def texts(self, texts: list[str], elements: list[Element]) -> list[str]:
-        """The visible texts a planner reads, within the text limit; none when content is withheld.
-        elements: the ones it is shown, whose items already say some of the texts."""
+        """Project visible texts within the limit, excluding withheld or already listed content."""
         if self.private:
             return []
 
@@ -238,6 +237,7 @@ class Snapshot:
     status_rows: tuple[tuple[str, ...], ...] = field(default=(), repr=False)
     duplicate_row_names: frozenset[str] = field(default_factory=frozenset, repr=False)
     row_names: frozenset[str] = field(default_factory=frozenset, repr=False)
+    row_headings: dict[str, tuple[str, ...]] = field(default_factory=dict, repr=False)
 
     @property
     def is_windowless(self) -> bool:

@@ -142,12 +142,36 @@ class StaticText:
         self.document = document
         self.labels: list[str] = []
         self.rows: list[tuple[str, ...]] = []
+        self.headings: dict[str, tuple[str, ...]] = {}
+        self._headers: dict[int, tuple[str, ...]] = {}
         self.duplicate_row_names: set[str] = set()
         self.row_names: set[str] = set()
         self.whole: dict[str, None] = {}      # every text in full, also past what a planner is shown
         self.excluded: set[int] = set()
         self.out_of_view: dict[str, None] = {}
         self._positions: dict[str, int] = {}
+
+    def add_table(self, node: dict, secure: frozenset[str]) -> None:
+        """Associate sibling rows only with explicit visible headers of this table."""
+        if not _visible_node(node, secure):
+            return
+
+        rows = [child for child in node.get("children") or () if child.get("role") == "AXRow"]
+        marked = [row for row in rows if any(_header(cell) for cell in row.get("children") or ())]
+        if len(marked) != 1 or not _visible_node(marked[0], secure):
+            return
+
+        cells = marked[0]["children"]
+        if not all(map(_header, cells)):
+            return
+
+        headings = tuple(_visible_cell(cell, secure).casefold() for cell in cells)
+        if not all(headings) or len(set(headings)) != len(headings):
+            return
+
+        for row in rows:
+            if row is not marked[0]:
+                self._headers[id(row)] = headings
 
     def add_row(self, node: dict, secure: frozenset[str]) -> None:
         """Count visible names even in rows that cannot supply a status."""
@@ -167,6 +191,9 @@ class StaticText:
         cells = tuple(_visible_cell(child, secure) for child in children[1:])
         if cells and all(cells):
             self.rows.append((name, *cells))
+            headings = self._headers.get(id(node), ())
+            if len(headings) == len(children):
+                self.headings[folded] = headings
 
     def pass_by(self, node: dict, protected: bool) -> None:
         """Keep apart what a page says where it is scrolled out of view: only what a step adds there is told."""
@@ -218,10 +245,14 @@ def _document_label(node: dict) -> str:
     return plain(text)
 
 
+def _header(node: dict) -> bool:
+    return node.get("subrole") == "AXColumnHeader" or node.get("role") == "AXColumnHeader"
+
+
 def _visible_cell(node: dict, secure: frozenset[str]) -> str:
     if not _visible_node(node, secure):
         return ""
-    if node.get("role") == "AXCell":
+    if node.get("role") in ("AXCell", "AXColumnHeader"):
         children = node.get("children") or ()
         if len(children) != 1 or not _visible_node(children[0], secure):
             return ""
