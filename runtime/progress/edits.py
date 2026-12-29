@@ -158,3 +158,17 @@ def _digest(text: str) -> bytes:
     normalized = unicodedata.normalize("NFC", plain(text))
 
     return hashlib.sha256(normalized.encode("utf-8", "surrogatepass")).digest()
+
+
+def pending(previous: list[ControlEdit], action: Action, snapshot: Snapshot | None) -> list[ControlEdit]:
+    """Retain outstanding readbacks and replace an earlier edit of the same control."""
+    if snapshot is None:
+        return previous
+
+    retained = previous if snapshot.context_menu else shown(previous, snapshot)
+    edit = build(action, snapshot)
+    if edit is None:
+        return retained
+
+    others = (prior for prior in retained if (prior.pid, prior.handle) != (edit.pid, edit.handle))
+    return [*others, edit]

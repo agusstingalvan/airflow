@@ -224,12 +224,7 @@ class Progress:
         if not self.current or action.verb not in CHANGES_SCREEN:
             return
 
-        if snapshot is not None and not snapshot.context_menu:
-            self._pending_edits = edits.shown(self._pending_edits, snapshot)
-        if snapshot is not None and (edit := edits.build(action, snapshot)) is not None:
-            others = (prior for prior in self._pending_edits if (prior.pid, prior.handle) != (edit.pid, edit.handle))
-            self._pending_edits = [*others, edit]
-
+        self._pending_edits = edits.pending(self._pending_edits, action, snapshot)
         counting = self._counter is not None and action.verb in {"press", "drag", "key"}
         self._counter_origin = readback_origin(snapshot) if counting else None
         self._readouts = None if self.goal else readouts.read(snapshot, action, self.report.transcript)
