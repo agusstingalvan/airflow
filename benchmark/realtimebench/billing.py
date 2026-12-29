@@ -12,6 +12,7 @@ from .manifest import document, read
 from .routing import MODELS
 
 ATTEMPTS = "attempts.json"
+LAUNCHER_USAGE = "launcher-usage.jsonl"
 MICRODOLLARS = 1_000_000
 
 
@@ -64,6 +65,14 @@ def _validated(row: object, number: int) -> dict[str, object]:
               attempt.completion_tokens, attempt.cached_tokens, attempt.reasoning_tokens)
     if any(count is not None and not _integer(count) for count in counts):
         raise ValueError("Invalid inference measurement")
+    if (attempt.prompt_tokens is None) != (attempt.completion_tokens is None):
+        raise ValueError("Incomplete token totals")
+    if attempt.cached_tokens is not None and (attempt.prompt_tokens is None or
+                                               attempt.cached_tokens > attempt.prompt_tokens):
+        raise ValueError("Invalid cached token count")
+    if attempt.reasoning_tokens is not None and (attempt.completion_tokens is None or
+                                                  attempt.reasoning_tokens > attempt.completion_tokens):
+        raise ValueError("Invalid reasoning token count")
 
     return asdict(attempt)
 
@@ -81,18 +90,47 @@ def read_attempts(folder: Path) -> list[dict[str, object]]:
     return [_validated(row, number) for number, row in enumerate(records, 1)]
 
 
-def save_attempts(folder: Path, attempts: list[Attempt]) -> None:
-    """Write this episode once, without credentials, instructions or response text."""
-    if folder.is_symlink():
-        raise ValueError("Unsafe inference directory")
+def _launcher_line(attempt: Attempt) -> bytes:
+    usage: dict[str, object] = {}
+    if attempt.prompt_tokens is not None:
+        usage.update(prompt_tokens=attempt.prompt_tokens, completion_tokens=attempt.completion_tokens)
+    if attempt.cached_tokens is not None:
+        usage["prompt_tokens_details"] = {"cached_tokens": attempt.cached_tokens}
+    if attempt.reasoning_tokens is not None:
+        usage["completion_tokens_details"] = {"reasoning_tokens": attempt.reasoning_tokens}
+    if attempt.cost_usd is not None:
+        usage["cost"] = attempt.cost_usd
 
-    content = json.dumps([asdict(attempt) for attempt in attempts], allow_nan=False)
-    with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete_on_close=False) as output:
+    return json.dumps({"model": attempt.model, "usage": usage}, allow_nan=False).encode() + b"\n"
+
+
+def checked_usage(folder: Path) -> bytes:
+    """Require exact agreement between the launcher's input and the retained wire attempts."""
+    attempts = read_attempts(folder)
+    usage = read(folder / LAUNCHER_USAGE)
+    if usage != b"".join(_launcher_line(Attempt(**row)) for row in attempts):
+        raise ValueError("Launcher usage differs from the recorded attempts")
+
+    return usage
+
+
+def _write_once(path: Path, content: bytes) -> None:
+    with NamedTemporaryFile(dir=path.parent, mode="wb", delete_on_close=False) as output:
         output.write(content)
         output.flush()
         os.fsync(output.fileno())
         output.close()
-        os.link(output.name, folder / ATTEMPTS)
+        os.link(output.name, path)
+
+
+def save_attempts(folder: Path, attempts: list[Attempt]) -> None:
+    """Save private receipts and the launcher's restricted projection after the episode."""
+    if folder.is_symlink():
+        raise ValueError("Unsafe inference directory")
+
+    records = [_validated(asdict(attempt), number) for number, attempt in enumerate(attempts, 1)]
+    _write_once(folder / ATTEMPTS, json.dumps(records, allow_nan=False).encode())
+    _write_once(folder / LAUNCHER_USAGE, b"".join(map(_launcher_line, attempts)))
 
 
 def flush_attempts(folder: Path, snapshot: Callable[[], list[Attempt]], wait: Callable[[], object]) -> None:

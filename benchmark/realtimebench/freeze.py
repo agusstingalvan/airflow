@@ -22,7 +22,7 @@ from .routing import MODELS, pin_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENT = Path(__file__).with_name("airflow.toml")
-LAUNCHER_SHA = "ded137a2286e44e025b09a32c206009113af2644a1ccf3d9972530b40b19f716"
+LAUNCHER_SHA = "4a4eb0035f94a50460225fe8fb93d65946c614c28f78b8af8acdf9deb82444b0"
 LOCK = "freeze.json"
 DIGEST = re.compile("[a-f0-9]{64}")
 HASH_FIELDS = {"settings_sha256", "agent_sha256", "fast_sha256", "dependencies_sha256", "tasks_sha256"}
@@ -43,7 +43,7 @@ def revision() -> str:
 def configuration(launcher: Path) -> dict[str, object]:
     """Snapshot reproducibility inputs without reading keys or storing private settings."""
     if sha256(read(launcher)).hexdigest() != LAUNCHER_SHA:
-        raise ValueError("The launcher differs from c41933e3.")
+        raise ValueError("The launcher differs from 19a84675.")
     override = any(environment.variable(name) for name in ("BRAIN", "MODEL", "LOOK_MODEL", "STRICT"))
     if override or look.model() or cloud.planner_name() != "key" or not cloud.allowed():
         raise ValueError("Check the OpenRouter account, cloud consent and model overrides.")

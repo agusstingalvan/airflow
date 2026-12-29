@@ -1,7 +1,8 @@
 # Realtime-Bench 1.5 desktop evidence
 
 The [hosted evaluation](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/docs/submit.md)
-automatically sends video, events and results to the organizers. Obtain authorization for that
+automatically sends video, events and results to the organizers. With this launcher configuration
+it also reports model names, token counts and available costs. Obtain authorization for that
 transfer **before opening a run**. Use the local interactive preview for private diagnostics.
 The preview has no official referee. Keep diagnostic artifacts outside the hosted series.
 
@@ -50,7 +51,7 @@ policy are captured at preflight. Provider-side model changes remain outside the
 
 ## Prepare one hosted series
 
-Save the [pinned launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/c41933e3b2ff5709f5099338a71ccee0e55358fd/examples/desktop_agents/launch.py)
+Save the [pinned version 2 launcher](https://github.com/RealtimeAgents/Realtime-Bench/blob/19a84675e49c1ee554c1bbbfab05f9bbdd36398e/examples/desktop_agents/launch.py)
 unchanged as `~/realtime-bench/launch.py`. Create these two declarations in that private folder.
 
 - `tasks.json` contains a JSON array of the 15 unique task IDs from the
@@ -83,6 +84,15 @@ storage. It records window dimensions in points and capture scale, discards the 
 each pass. The command posts no input and requests no model inference.
 
 ## Launch and review
+
+The [official file reader](https://github.com/RealtimeAgents/Realtime-Bench/blob/19a84675e49c1ee554c1bbbfab05f9bbdd36398e/examples/desktop_agents/README.md#tokens-and-cost)
+uses `launcher-usage.jsonl` after each start. Airflow keeps its direct provider connection and
+records one line per request, including retries and judge calls. The launcher receives model names
+and reported usage only. It skips lines without positive token counts. Compare the private
+`attempt_count`, `uncounted_attempts` and `unpriced_attempts` with the hosted totals before
+reporting costs. Missing charges retain their reservations. Cached and reasoning tokens are
+subsets of the input and output totals. Each closure checks the file against `attempts.json`.
+Never change launcher versions within a series.
 
 Start a fresh hosted run for each pass, share only the test tab and follow the setup instructions
 up to the first task. Invoke this command once per pass. Enter the private run URL including

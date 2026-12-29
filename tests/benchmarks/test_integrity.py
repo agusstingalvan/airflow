@@ -35,7 +35,7 @@ def test_an_empty_normal_exit_keeps_the_original_reservation_open(tmp_path: Path
 
 
 @pytest.mark.parametrize("name", [
-    "attempts.json", "evidence/summary.json", "evidence/trajectory.jsonl",
+    "attempts.json", "launcher-usage.jsonl", "evidence/summary.json", "evidence/trajectory.jsonl",
     "evidence/freeze.json", "evidence/000001.jpg",
 ])
 def test_incomplete_artifacts_prevent_closure_and_the_next_launch(tmp_path: Path, name: str) -> None:
@@ -90,6 +90,7 @@ def test_a_recorded_interruption_and_an_empty_prestart_are_preserved(tmp_path: P
     (original / "evidence/trajectory.jsonl").write_bytes(b"")
     (original / "evidence/000001.jpg").unlink()
     (original / "attempts.json").write_text("[]")
+    (original / "launcher-usage.jsonl").write_bytes(b"")
     start.complete()
 
     assert next_start(tmp_path, SECOND).number == 2

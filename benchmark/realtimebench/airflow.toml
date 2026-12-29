@@ -2,6 +2,7 @@
 # The official launcher creates a separate working directory for each task.
 command = ["python", "-P", "-u", "-m", "benchmark.desktop", "{prompt}"]
 stopped_by_user = "Airflow desktop task stopped"
+usage_file = "{run_dir}/launcher-usage.jsonl"
 
 [env]
 AIRFLOW_EVIDENCE = "1"

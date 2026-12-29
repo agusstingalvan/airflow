@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 
-from .billing import ATTEMPTS, read_attempts
+from .billing import ATTEMPTS, LAUNCHER_USAGE, checked_usage
 from .export import inspect_recording
 from .freeze import LOCK, checked_freeze
 from .manifest import catalog, declarations, episodes, read
@@ -43,9 +43,10 @@ class History:
         if not recording.saved and (not recording.interrupted or final):
             raise ValueError(f"No usable screenshot in {path.name}. Keep the originals for review.")
 
-        read_attempts(path)
+        usage = checked_usage(path)
 
-        return {**recording.hashes, ATTEMPTS: sha256(read(path / ATTEMPTS)).hexdigest()}
+        return {**recording.hashes, ATTEMPTS: sha256(read(path / ATTEMPTS)).hexdigest(),
+                LAUNCHER_USAGE: sha256(usage).hexdigest()}
 
 
 def verify_history(folder: Path, runs: dict[Path, str]) -> History:

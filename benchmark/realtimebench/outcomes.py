@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from decimal import Decimal
 from hashlib import file_digest, sha256
 from pathlib import Path
@@ -11,6 +12,8 @@ from .manifest import TOTAL, document, read
 
 VERDICTS = {"passed", "failed", "invalid"}
 RUN_ID = re.compile("[0-9a-f]{16}")
+TOKEN_COUNTS = ("prompt_tokens", "completion_tokens", "cached_tokens", "reasoning_tokens")
+TOTALS = ("attempt_count", "unpriced_attempts", "uncounted_attempts", *TOKEN_COUNTS)
 
 
 @dataclass(frozen=True)
@@ -75,19 +78,30 @@ def imported(run: Path, names: list[str]) -> Outcomes:
 class Charges:
     known: Decimal = Decimal(0)
     unsettled: Decimal = Decimal(0)
+    totals: Counter[str] = field(default_factory=Counter)
 
     def fields(self) -> dict[str, float]:
         """Separate provider-reported charges from pending maximum reservations."""
-        return {"known_cost_usd": float(self.known), "unsettled_reserved_usd": float(self.unsettled)}
+        return {"known_cost_usd": float(self.known), "unsettled_reserved_usd": float(self.unsettled),
+                **{key: self.totals[key] for key in TOTALS}}
 
     def include(self, other: Charges) -> None:
         """Include the charges of all starts, also interrupted attempts."""
         self.known += other.known
         self.unsettled += other.unsettled
+        self.totals.update(other.totals)
 
     def note(self, attempt: dict[str, object]) -> None:
         """Account for every inference attempt, including the judge."""
+        self.totals["attempt_count"] += 1
+        if not attempt["prompt_tokens"] and not attempt["completion_tokens"]:
+            self.totals["uncounted_attempts"] += 1
+        for key in TOKEN_COUNTS:
+            if isinstance(count := attempt[key], int):
+                self.totals[key] += count
+
         if attempt["cost_usd"] is None:
+            self.totals["unpriced_attempts"] += 1
             self.unsettled += Decimal(str(attempt["reserved_usd"]))
         else:
             self.known += Decimal(str(attempt["cost_usd"]))
