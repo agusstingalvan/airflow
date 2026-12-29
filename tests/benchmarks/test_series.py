@@ -21,24 +21,33 @@ def write_manifest(root: Path) -> None:
     """Supply a public catalog and operator declarations."""
     (root / "tasks.json").write_text(json.dumps(TASKS))
     (root / "platform.json").write_text(json.dumps(PLATFORM))
+    frozen = {**sample_freeze(), **declarations(root)}
+    (root / "freeze.json").write_text(json.dumps(frozen, indent=2))
+
+
+def record_pass(root: Path, number: int) -> Path:
+    """Pair unique synthetic trajectories with a common preflight and receipts."""
+    identifier = str(number) * 16
+    run = root / "runs" / f"20261231-12000{number}-{identifier[:6]}"
+    create_pass(run)
+    frozen = json.dumps(json.loads((root / "freeze.json").read_bytes()), sort_keys=True)
+    for episode in run.iterdir():
+        (episode / "evidence/freeze.json").write_text(frozen)
+        save_attempts(episode, [ATTEMPT, replace(ATTEMPT, attempt=2, role="judge", cost_usd=None)])
+
+    return run
 
 
 def series(root: Path) -> list[Path]:
     """Produce local observations independently of three sets of externally supplied outcomes."""
     write_manifest(root)
-    frozen = json.dumps({**sample_freeze(), **declarations(root)}, sort_keys=True)
-    (root / "freeze.json").write_text(json.dumps(json.loads(frozen), indent=2))
     runs: list[Path] = []
     for number in (1, 2, 3):
         identifier = str(number) * 16
         start = Start(root, number, identifier)
         start.reserve()
-        run = root / "runs" / f"20261231-12000{number}-{identifier[:6]}"
+        run = record_pass(root, number)
         runs.append(run)
-        create_pass(run)
-        for episode in run.iterdir():
-            (episode / "evidence/freeze.json").write_text(frozen)
-            save_attempts(episode, [ATTEMPT, replace(ATTEMPT, attempt=2, role="judge", cost_usd=None)])
         results = [{"task": task, "verdict": "passed" if task != TASKS[number] else "failed"} for task in TASKS]
         (run / "verdicts.json").write_text(json.dumps({"run_id": identifier, "episodes": results}))
         start.complete()

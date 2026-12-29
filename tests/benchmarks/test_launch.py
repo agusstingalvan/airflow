@@ -8,8 +8,7 @@ import pytest
 
 from benchmark.realtimebench.hosted import Start, ceiling, check_assignment, next_start
 from benchmark.realtimebench.launch import invoke
-from tests.benchmarks.test_evidence import create_pass
-from tests.benchmarks.test_series import write_manifest
+from tests.benchmarks.test_series import record_pass, write_manifest
 
 IDENTIFIER = "1" * 16
 WATCH = "f" * 48
@@ -26,6 +25,7 @@ def test_only_explicit_campaign_opt_in_raises_the_provider_limit() -> None:
 
 
 def test_the_launcher_receives_the_address_only_in_python_memory(tmp_path: Path) -> None:
+    write_manifest(tmp_path)
     original = sys.argv
     names = ("AIRFLOW_BENCH_FOLDER", "AIRFLOW_BENCH_PHASE", "PATH", "PYTHONPATH")
     environment = {name: os.getenv(name) for name in names}
@@ -36,6 +36,7 @@ def test_the_launcher_receives_the_address_only_in_python_memory(tmp_path: Path)
         assert sys.argv[1] == ADDRESS
         assert os.environ["AIRFLOW_BENCH_PHASE"] == "run1"
         assert not any(WATCH in os.environ[name] for name in names)
+        record_pass(tmp_path, 1)
         raise SystemExit(0)
 
     invoke(start, ADDRESS, fake_launcher)
@@ -71,8 +72,7 @@ def test_no_phase_can_be_reused_or_skipped(tmp_path: Path) -> None:
         start = next_start(tmp_path, address)
         assert start.number == number
         start.reserve()
-        run = tmp_path / "runs" / f"20261231-12000{number}-{identifier[:6]}"
-        create_pass(run)
+        record_pass(tmp_path, number)
         with pytest.raises(ValueError):
             next_start(tmp_path, address)
 
@@ -96,8 +96,7 @@ def test_the_episode_must_match_an_open_reservation_and_its_phase(tmp_path: Path
     write_manifest(tmp_path)
     start = next_start(tmp_path, ADDRESS)
     start.reserve()
-    episode = tmp_path / "runs" / "20261231-120000-111111" / "01-task_1"
-    episode.mkdir(parents=True)
+    episode = record_pass(tmp_path, 1) / "01-task_1"
     check_assignment(tmp_path, episode, "run1")
 
     for phase in ("run2", "run3", "diagnostic"):

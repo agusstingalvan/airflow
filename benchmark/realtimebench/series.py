@@ -9,9 +9,10 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from .export import export, private_archive
-from .freeze import LOCK, checked_freeze
+from .freeze import LOCK
 from .hosted import PASSES, completed
-from .manifest import TOTAL, declarations, episodes, read
+from .integrity import verify_history
+from .manifest import TOTAL, episodes, read
 from .outcomes import Charges, Outcomes, imported, task_report
 
 
@@ -22,14 +23,12 @@ class Pass:
     outcomes: Outcomes
 
 
-def _one_pass(run: Path, identifier: str, frozen: bytes) -> Pass:
+def _one_pass(run: Path, identifier: str) -> Pass:
     starts = episodes(run)
     tasks = [path.name[3:] for path in starts if "-try" not in path.name]
     outcomes = imported(run, tasks)
     if identifier != outcomes.identifier:
         raise ValueError("Verdict identifier differs from the reserved pass")
-    if read(starts[0] / "evidence" / LOCK) != frozen:
-        raise ValueError("Pass differs from the series freeze")
 
     return Pass(run, starts, outcomes)
 
@@ -39,12 +38,9 @@ def _passes(folder: Path) -> list[Pass]:
     if len(runs) != PASSES:
         raise ValueError("Expected exactly three consecutive launcher runs")
 
-    frozen = checked_freeze(read(folder / LOCK))
-    if any(frozen.get(key) != value for key, value in declarations(folder).items()):
-        raise ValueError("Series declarations differ from the freeze")
+    verify_history(folder, runs)
 
-    canonical = json.dumps(frozen, sort_keys=True, allow_nan=False).encode()
-    return [_one_pass(run, identifier, canonical) for run, identifier in runs.items()]
+    return [_one_pass(run, identifier) for run, identifier in runs.items()]
 
 
 def _include(archive: ZipFile, folder: Path, number: int) -> dict[str, object]:
