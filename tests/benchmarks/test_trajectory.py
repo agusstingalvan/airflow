@@ -78,3 +78,35 @@ def test_retries_must_follow_the_correct_original_without_gaps(tmp_path: Path, n
 
     with pytest.raises(ValueError, match="retry"):
         export(run, tmp_path / "retry.zip")
+
+
+def test_readbacks_preserve_final_observations_without_exposing_receipts(tmp_path: Path) -> None:
+    from benchmark.realtimebench import timeline
+    from runtime.progress import messages
+    from runtime.progress.receipts import receipt
+
+    snapshot = Snapshot(app={}, binding=replace(DOCUMENT, page_frame=PAGE))
+    recorder = Recorder(tmp_path / "evidence", lambda: MODEL)
+    recorder.start(FROZEN)
+    recorder.observe(snapshot, picture())
+    report = Report("en", "private")
+    report.not_run("private", ("stale", "private"), 0)
+    observations = (messages.NO_EFFECT, messages.CHANGED_ELSEWHERE, messages.REJECTED,
+                    messages.DRAWING_CHANGED, "private", "")
+    for observation in observations:
+        recorder.dispatched(Action("press", target=1), Result(DONE, "private"), snapshot)
+        record = {"verb": "press", "status": DONE}
+        if observation:
+            record["effect"] = receipt(observation, None, snapshot) + "; private"
+        report.actions.append(record)
+    recorder.close(False, report)
+
+    raw = (recorder.folder / "trajectory.jsonl").read_bytes()
+    summary = timeline.summary((recorder.folder / "summary.json").read_bytes())
+    timeline.validate(raw, summary)
+    events = [json.loads(row) for row in raw.splitlines()]
+    checks = [(row["step"], row["observation"]) for row in events if row["event"] == "readback"]
+    assert checks == [(1, "unchanged"), (2, "elsewhere"), (3, "rejected"), (4, "changed"), (5, "unknown")]
+    assert b"private" not in raw
+    with pytest.raises(ValueError):
+        timeline.validate(raw.replace(b'"unchanged"', b'"private"'), summary)

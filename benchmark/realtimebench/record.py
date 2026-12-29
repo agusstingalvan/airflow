@@ -21,7 +21,7 @@ from runtime.snapshot import Snapshot
 from .frames import Frame, page_bounds, page_frame
 from .freeze import resolution
 from .routing import MODELS
-from .timeline import INPUTS, KEYS as KEYS, REASONS, action_fields, report_fields
+from .timeline import INPUTS, KEYS as KEYS, REASONS, action_fields, readbacks, report_fields
 
 MAX_PENDING = 128
 MAX_FLUSH_SECONDS = 4
@@ -173,6 +173,9 @@ class Recorder:
 
     def close(self, interrupted: bool, report: Report | None = None) -> None:
         """Flush after the episode, bounding shutdown below the launcher grace period."""
+        if report:
+            for fields in readbacks(report, self.steps):
+                self._offer(Event(fields))
         deadline = time.monotonic() + MAX_FLUSH_SECONDS
         try:
             if self.worker.is_alive():

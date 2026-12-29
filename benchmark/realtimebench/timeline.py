@@ -6,6 +6,8 @@ import re
 from runtime import diagnostics
 from runtime.actions import VERBS, Action
 from runtime.effects import Effect
+from runtime.progress import messages
+from runtime.progress.receipts import SENTENCE_END
 from runtime.session_types import Report
 
 from .manifest import document
@@ -17,6 +19,10 @@ INPUTS = frozenset({"key", "key_down", "key_up", "click", "other"})
 REASONS = diagnostics.REASONS | {"not_allowed", "outside", "superseded", "budget", "loop", "cancelled",
                                  "no_effect", "other"}
 COMMON = {"event", "turn", "time", "monotonic_ns"}
+OBSERVATIONS = {**dict.fromkeys(messages.CHANGES | {messages.COUNTER_CHANGED}, "changed"),
+                messages.NO_EFFECT: "unchanged", messages.CHANGED_ELSEWHERE: "elsewhere",
+                messages.REJECTED: "rejected", messages.UNKNOWN: "unknown"}
+FACTS = {text.partition(SENTENCE_END)[0].rstrip("."): value for text, value in OBSERVATIONS.items()}
 LINE = {"verb", "target", "target2", "start", "end", "points", "key", "times", "wait_seconds", "awaits_words"}
 FIELDS = {
     "turn": {"picture_ms", "origin", "image", "crop", "bounds", "missing"},
@@ -25,16 +31,28 @@ FIELDS = {
     "planned": LINE,
     "discarded": LINE | {"reason"},
     "action": LINE | {"step", "status", "duration_ms", "bounds", "model", "effect"},
+    "readback": {"step", "observation"},
 }
 ENUMERATIONS = {
     "verb": VERBS, "kind": INPUTS, "key": KEYS | {"top", "bottom"}, "reason": REASONS,
     "status": diagnostics.STATUSES, "agent_status": diagnostics.STATUSES, "model": MODELS.values(),
     "effect": tuple(Effect), "missing": {"geometry", "no_picture", "write"},
+    "observation": frozenset(FACTS.values()),
 }
 COUNTS = {"turns", "actions", "saved", "missing", "events", "dropped"}
 FLAGS = {"failed", "changed", "interrupted"}
 REPORT = {"agent_status", "first_action_ms", "agent_ms", "stale_dropped", "no_effect_steps", "judge_calls",
           "judge_ms", "judge_fallbacks", "judge_objections", "planner_calls", "unanswered"}
+
+
+def readbacks(report: Report, steps: int) -> list[dict[str, object]]:
+    """Keep final screen-change categories, excluding unsent lines and all page text."""
+    dispatched = [row for row in report.actions if "verb" in row]
+    if len(dispatched) != steps:
+        return []
+
+    return [{"event": "readback", "step": index, "observation": FACTS.get(row["effect"].partition(";")[0], "unknown")}
+            for index, row in enumerate(dispatched, 1) if row.get("effect")]
 
 
 def action_fields(action: Action) -> dict[str, object]:
@@ -125,7 +143,7 @@ def _checked_event(line: bytes) -> dict[str, object]:
 def validate(raw: bytes, counts: dict[str, object]) -> list[str]:
     """Validate every event and return exactly the ordered screenshot references."""
     images: list[str] = []
-    turns = steps = previous = 0
+    turns = steps = previous = checked = 0
     lines = raw.splitlines()
     for line in lines:
         event = _checked_event(line)
@@ -139,6 +157,10 @@ def validate(raw: bytes, counts: dict[str, object]) -> list[str]:
             steps += 1
             if event["step"] != steps:
                 raise ValueError("Out-of-order action")
+        elif event["event"] == "readback":
+            if not checked < event["step"] <= steps:
+                raise ValueError("Invalid readback reference")
+            checked = event["step"]
         if not turns or event["turn"] != turns or event["monotonic_ns"] < previous:
             raise ValueError("Out-of-order trajectory")
         previous = event["monotonic_ns"]
