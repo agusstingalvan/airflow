@@ -37,7 +37,7 @@ class Tariff:
 
 LONG_CONTEXT_THRESHOLD = 272_000
 STANDARD = {FLASH: Tariff(0.30, 1.20, 1_048_576), SOL: Tariff(2, 10, 1_050_000, 1.25),
-            SONNET: Tariff(2, 10, 1_000_000, 2)}
+            SONNET: Tariff(2, 10, 1_000_000, 1.25)}
 PRIORITY = {SOL: Tariff(4, 20, 1_050_000, 1.25)}
 EXTENDED = {STANDARD[SOL]: Tariff(4, 15, 1_050_000, 1.25), PRIORITY[SOL]: Tariff(8, 30, 1_050_000, 1.25)}
 
@@ -50,34 +50,73 @@ class Quote:
     microdollars: int
 
 
-def _tokens(messages: object, context: int) -> int:
+def _tokens(messages: object, model: str, context: int) -> int:
     if not isinstance(messages, list) or not messages:
         raise ValueError("Missing messages")
 
     total = FORMAT_TOKENS + len(messages) * TOKENS_PER_MESSAGE
     for message in messages:
-        if not isinstance(message, dict):
+        if not isinstance(message, dict) or message.keys() != {"role", "content"}:
             raise ValueError("Invalid message")
-        if _has_picture(message.get("content")):
-            return context
-        total += len(json.dumps(message, ensure_ascii=True))
+        if message["role"] not in ("system", "user", "assistant"):
+            raise ValueError("Unknown message role")
+        if _has_picture(message["content"], model):
+            total = context
+        elif total < context:
+            total += len(json.dumps(message, ensure_ascii=True))
 
     return min(total, context)
 
 
-def _has_picture(content: object) -> bool:
+def _has_picture(content: object, model: str) -> bool:
     if isinstance(content, str):
         return False
-    if not isinstance(content, list):
+    if not isinstance(content, list) or not content:
         raise ValueError("Unknown message format")
 
+    has_picture = False
     for part in content:
         if not isinstance(part, dict) or part.get("type") not in ("text", "image_url"):
             raise ValueError("Unknown message part")
         if part["type"] == "image_url":
-            return True
+            _validate_picture(part)
+            has_picture = True
+        else:
+            _validate_text(part, model)
 
-    return False
+    return has_picture
+
+
+def _validate_picture(part: dict[str, object]) -> None:
+    image = part.get("image_url")
+    if part.keys() != {"type", "image_url"} or not isinstance(image, dict):
+        raise ValueError("Unexpected picture options")
+    if image.keys() != {"url"} or not isinstance(image["url"], str):
+        raise ValueError("Invalid picture source")
+
+
+def _validate_text(part: dict[str, object], model: str) -> None:
+    if not isinstance(part.get("text"), str) or not part.keys() <= {"type", "text", "cache_control"}:
+        raise ValueError("Unexpected text options")
+    if "cache_control" not in part:
+        return
+
+    if model not in (SONNET, SOL) or part["cache_control"] != {"type": "ephemeral"}:
+        raise ValueError("Unsupported cache marker")
+
+
+def _validate_options(body: dict[str, object], model: str) -> None:
+    if "prompt_cache_options" in body:
+        if model != SOL or body["prompt_cache_options"] != {"mode": "explicit"}:
+            raise ValueError("Unsupported cache options")
+    if "temperature" in body and type(body["temperature"]) not in (int, float):
+        raise ValueError("Invalid temperature")
+    if "reasoning" in body and body["reasoning"] not in ({"effort": "low"}, {"enabled": False}):
+        raise ValueError("Unsupported reasoning options")
+    if "usage" in body and body["usage"] != {"include": True}:
+        raise ValueError("Unsupported usage options")
+    if "response_format" in body and body["response_format"] != {"type": "json_object"}:
+        raise ValueError("Unsupported response options")
 
 
 def _quote(body: dict[str, object]) -> Quote:
@@ -97,9 +136,11 @@ def _quote(body: dict[str, object]) -> Quote:
     if provider not in ({}, {"sort": "latency"}):
         raise ValueError("Unsupported endpoint options")
 
+    _validate_options(body, model)
+    inputs = _tokens(body.get("messages"), model, tariff.context)
     cap = {"prompt": tariff.prompt, "completion": tariff.completion, "image": 0, "request": 0}
     body["provider"] = {**provider, "max_price": cap, "data_collection": "deny"}
-    return Quote(model, priority, streaming, tariff.reserve(_tokens(body.get("messages"), tariff.context), output))
+    return Quote(model, priority, streaming, tariff.reserve(inputs, output))
 
 
 def authorize(request: httpx.Request, fingerprint: str) -> tuple[httpx.Request, Quote]:
