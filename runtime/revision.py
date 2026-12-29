@@ -15,6 +15,9 @@ from .startover import told_once
 
 SUPERSEDED = "the request changed after this line was planned: it answers words that are no longer the request"
 STALE_READ = "planned on an earlier read of the screen: its element ids were read again since"
+CHANGED_REGION = ("the target area changed before input. Locate the target again in the fresh view. "
+                  "For predictable motion through a clear point, wait #N x y can hold the next line "
+                  "until the point changes. Use it only when the change uniquely identifies the target.")
 NOTHING_CAME = "not done, because the click before it changed nothing on the screen: work out the steps again from here"
 NOTHING_DRAWN = "nothing_drawn"      # the reason that has its own account
 MOST_EARLIER_READS = 4
@@ -90,6 +93,9 @@ def is_same_window(planned: Snapshot | None, fresh: Snapshot) -> bool:
 
 def why_stale(reason: str) -> str:
     """What a planner is told of a line that was not done."""
+    if reason == "region":
+        return CHANGED_REGION
+
     return NOTHING_CAME if reason == NOTHING_DRAWN else STALE_READ
 
 

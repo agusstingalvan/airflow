@@ -39,3 +39,4 @@ def test_only_motion_over_the_planned_button_triggers_a_replan(changed_target: b
     assert len(planner.turns) == 2
     if changed_target:
         assert planner.turns[1]["picture"] != planner.turns[0]["picture"]
+        assert "target area changed" in planner.turns[1]["history"][-1]
