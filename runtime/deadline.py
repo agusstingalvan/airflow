@@ -9,14 +9,25 @@ PASSED = "By the clock on the screen, {hour} passed {seconds} s ago."
 FAR_SECONDS = 600
 MOST_DRIFT_SECONDS = 2.0
 HALF_DAY_SECONDS = 43200
+DAY_SECONDS = 2 * HALF_DAY_SECONDS
 
-_HOUR = re.compile(r"\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b(?:\s?([ap])\.?\s?m\b\.?)?", re.IGNORECASE)
+_HOUR = re.compile(r"\b(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s?([ap])\.?\s?m\b\.?|\b)(?!:\d)", re.IGNORECASE)
 _CLOCK = re.compile(r"\d{1,2}:\d{2}:\d{2}(?:\s?[ap]\.?\s?m\.?)?(?:\s[A-Z]{2,4})?", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
+class ClockTime:
+    seconds: int
+    full_day: bool
+
+    def period_with(self, other: ClockTime) -> int:
+        """Use the full day whenever both readings identify their half of the day."""
+        return DAY_SECONDS if self.full_day and other.full_day else HALF_DAY_SECONDS
+
+
+@dataclass(frozen=True)
 class Reading:
-    clock_seconds: int
+    shown: ClockTime
     read_at_s: float
 
 
@@ -25,6 +36,7 @@ class Deadline:
         """Count the seconds to the hour that a request names, by a clock that the screen shows."""
         self._clock = clock
         self._hour = ""
+        self._target: ClockTime | None = None
         self._first: dict[str, Reading] = {}
         self._ticking: Reading | None = None
         self._ticking_label: str | None = None
@@ -33,31 +45,44 @@ class Deadline:
         """Take the only hour named in the request and in what the planner waits for."""
         hours = {match[0] for match in _HOUR.finditer(said)}
         self._hour = hours.pop() if len(hours) == 1 else ""
+        self._target = _clock_time(self._hour)
+        self._first.clear()
+        self._ticking = self._ticking_label = None
 
     def see(self, texts: list[str]) -> None:
         """Find a clock in one more read: an hour under the same words that went on as much as the time did."""
-        if not self._hour:
+        if self._target is None:
             return
 
         for label, text in zip(["", *texts], texts, strict=False):
             if not _CLOCK.fullmatch(text):
                 continue
 
-            reading = Reading(_seconds_of(text), self._clock())
-            first = self._first.setdefault(label, reading)
-            if reading.clock_seconds != first.clock_seconds and _went_on_with_the_time(first, reading):
-                self._ticking, self._ticking_label = reading, label
-            elif label == self._ticking_label:
-                self._ticking = None             # it was paused or set again, so it no longer tells how long is left
+            self._observe(label, _clock_time(text))
+
+    def _observe(self, label: str, shown: ClockTime | None) -> None:
+        if shown is None:
+            self._first.pop(label, None)
+            if label == self._ticking_label:
+                self._ticking = None
+            return
+
+        reading = Reading(shown, self._clock())
+        first = self._first.setdefault(label, reading)
+        if _went_on_with_the_time(first, reading):
+            self._ticking, self._ticking_label = reading, label
+        elif label == self._ticking_label:
+            self._ticking = None
 
     def note(self) -> str:
         """The seconds to the hour or since it, for the planner, or an empty text when it is far or unknown."""
-        if self._ticking is None:
+        if self._ticking is None or self._target is None:
             return ""
 
-        now = self._ticking.clock_seconds + self._clock() - self._ticking.read_at_s
-        left = round(_seconds_of(self._hour) - now)
-        left = (left + HALF_DAY_SECONDS // 2) % HALF_DAY_SECONDS - HALF_DAY_SECONDS // 2
+        now = self._ticking.shown.seconds + self._clock() - self._ticking.read_at_s
+        period = self._target.period_with(self._ticking.shown)
+        left = round(self._target.seconds - now)
+        left = (left + period // 2) % period - period // 2
         if abs(left) > FAR_SECONDS:
             return ""
 
@@ -65,13 +90,24 @@ class Deadline:
 
 
 def _went_on_with_the_time(first: Reading, latest: Reading) -> bool:
-    shown = (latest.clock_seconds - first.clock_seconds) % HALF_DAY_SECONDS
+    period = latest.shown.period_with(first.shown)
+    shown = (latest.shown.seconds - first.shown.seconds) % period
 
-    return abs(shown - (latest.read_at_s - first.read_at_s)) <= MOST_DRIFT_SECONDS
+    return shown > 0 and abs(shown - (latest.read_at_s - first.read_at_s)) <= MOST_DRIFT_SECONDS
 
 
-def _seconds_of(hour: str) -> int:
-    """The seconds since the last midnight or noon: many clocks do not say which half of the day it is."""
-    hours, minutes, seconds, _ = _HOUR.search(hour).groups()
+def _clock_time(text: str) -> ClockTime | None:
+    match = _HOUR.match(text)
+    if not match:
+        return None
 
-    return int(hours) % 12 * 3600 + int(minutes) * 60 + int(seconds or 0)
+    hours, minutes, seconds = int(match[1]), int(match[2]), int(match[3] or 0)
+    suffix = match[4]
+    if minutes >= 60 or seconds >= 60 or hours >= 24 or (suffix and not 1 <= hours <= 12):
+        return None
+
+    full_day = bool(suffix) or not 1 <= hours <= 12
+    if suffix:
+        hours = hours % 12 + (12 if suffix.lower() == "p" else 0)
+
+    return ClockTime(hours * 3600 + minutes * 60 + seconds, full_day)

@@ -65,3 +65,49 @@ def test_the_planner_on_watch_is_told_how_long_is_left() -> None:
     page.ask("If somebody spoils it before 2:00:00 delete the message")
 
     assert any("s are left until 2:00:00" in note for note in page.brain.notes[2])
+
+
+@pytest.mark.parametrize(("request_time", "before", "after"), [
+    ("2:00 AM", "1:59:30 PM", "1:59:40 PM"),
+    ("14:00", "01:59:30 AM", "01:59:40 AM"),
+    ("12:00 p.m.", "23:59:30", "23:59:40"),
+    ("14:00", "1:59:30 AM", "1:59:40 PM"),
+    ("14:00", "01:59:30 PM", "01:59:40 AM"),
+    ("14:00", "25:59:30", "25:59:40"),
+    ("14:00", "13:59:60", "13:59:70"),
+    ("13:60", "13:59:30", "13:59:40"),
+    ("14:00 PM", "13:59:30", "13:59:40"),
+])
+def test_an_explicit_half_day_or_invalid_time_cannot_create_a_false_deadline(
+        request_time: str, before: str, after: str) -> None:
+    assert not _told(request_time, (0.0, [before]), (10.0, [after]))
+
+
+@pytest.mark.parametrize(("request_time", "before", "after"), [
+    ("12:00 AM", "11:59:55 PM", "12:00:05 AM"),
+    ("00:00", "23:59:55", "00:00:05"),
+    ("12:00 PM", "11:59:55 AM", "12:00:05 PM"),
+])
+def test_nearby_day_boundaries_still_have_the_correct_sign(request_time: str, before: str, after: str) -> None:
+    assert "passed 5 s ago" in _told(request_time, (0.0, [before]), (10.0, [after]))
+
+
+def test_restarting_a_watch_cannot_inherit_a_previous_deadline_clock() -> None:
+    now = [0.0]
+    deadline = Deadline(lambda: now[0])
+    deadline.begin("9:10")
+    deadline.see(["9:09:40"])
+    now[0] = 10.0
+    deadline.see(["9:09:50"])
+    assert "10 s are left" in deadline.note()
+
+    deadline.begin("9:11")
+    assert deadline.note() == ""
+
+
+def test_a_suffix_attached_to_the_clock_preserves_seconds_and_half_day() -> None:
+    before = (0.0, ["1:59:30PM"])
+    after = (10.0, ["1:59:40PM"])
+
+    assert "20 s are left" in _told("by 2:00PM", before, after)
+    assert not _told("by 2:00AM", before, after)
