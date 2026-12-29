@@ -54,9 +54,9 @@ class WordWaits:
         first = next(plan, None)
         if first is None:
             return
-        second = next(plan, None) if kept is not None and first.line() == kept.wait.line() else None
-        goes_on = kept is not None and second is None and first.line() in (BARE_WAIT.line(), kept.wait.line())
-        if not goes_on:
+        may_resume = kept is not None and first.line() in (BARE_WAIT.line(), kept.wait.line())
+        second = next(plan, None) if may_resume else None
+        if kept is None or not may_resume or second is not None:
             self._kept = kept if first.awaits_words else None
             yield from chain((first,), () if second is None else (second,), plan)
             return

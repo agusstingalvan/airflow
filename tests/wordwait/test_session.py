@@ -139,6 +139,15 @@ def test_after_a_decoy_the_planner_goes_on_waiting_with_the_same_lines(again: st
     assert page.ex.ran == ["press #1"] and 0 <= page.ran_at[0] - CUE_AT <= MOST_SECONDS_TO_ACT
 
 
+@pytest.mark.parametrize("replacement", ["wait\ndone", "wait\npress #2"])
+def test_a_wait_with_a_new_plan_cannot_resume_an_earlier_pending_action(replacement: str) -> None:
+    page = Page(decoy_then_cue, PREPARED, replacement)
+
+    page.ask_it()
+
+    assert "press #1" not in page.ex.ran
+
+
 def test_what_came_while_the_planner_was_answering_runs_the_line_at_once() -> None:
     page = Page(lambda now, ran: f"{QUIET} | {CUE}" if now >= 0.5 * TURN_SECONDS else QUIET, PREPARED)
 
