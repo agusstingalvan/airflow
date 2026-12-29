@@ -120,3 +120,21 @@ def test_an_early_completion_never_ends_a_format_that_missed_the_text_it_is_for(
     early = start_early(judging_for(Judge({"task_done": 0.95})), evidence)
 
     assert early.answer_for(evidence).probability == 0.95 and early.is_finished() is is_finished
+
+
+def test_a_timed_input_never_ends_a_live_sequence_early() -> None:
+    from runtime.result import DONE, TIMED
+
+    judge = Judge({"task_done": 0.99})
+    report = Report("en", "Keep following the moving marker.")
+    report.actions.append({"status": DONE, "line": "key left", "fallback": TIMED})
+    evidence = EvidenceRequest(report)
+
+    assert start_early(judging_for(judge), evidence) is None
+    assert not judge.asked and not report.finished
+
+    report.actions.append({"status": DONE, "line": "press #1", "fallback": None})
+    resumed = start_early(judging_for(judge), evidence)
+
+    assert resumed and resumed.answer_for(evidence) is not None
+    assert len(judge.asked) == 1

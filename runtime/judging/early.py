@@ -10,6 +10,7 @@ from ..judge.schema import Answer
 from ..progress import edits
 from ..progress.tracker import Progress
 from ..reacting.asked import asked_for
+from ..result import TIMED
 from ..textformat import missed_its_text
 from .completion import has_pending_evidence, report_allows_success
 from .core import Judging
@@ -127,8 +128,9 @@ def _awaits_readback(report: Report) -> bool:
 
 def start_early(judging: Judging | None, evidence: EvidenceRequest,
                 progress: Progress | None = None) -> EarlyDone | None:
-    """Start the early completion question when a model judge exists."""
-    if judging is None:
+    """Leave completion of a timed sequence to its explicit final check."""
+    actions = evidence.report.actions
+    if judging is None or (actions and actions[-1].get("fallback") == TIMED):
         return None
 
     return EarlyDone(judging, evidence, progress).start()
