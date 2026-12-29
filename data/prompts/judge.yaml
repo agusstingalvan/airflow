@@ -2,6 +2,9 @@
 # `risk` is formatted with {levels} and {top}; `target` is formatted with {options}.
 task_done: >-
   Decide whether the whole task the person asked for is finished, judging only from the evidence.
+  Check every requested item, quantity, condition and deadline separately. A dispatched action can still
+  be pending, rejected or only partly effective. Use the latest visible outcome for the same target.
+  If the person asked for a final state, a countdown or a queued operation does not establish it.
   The screen shows only the last app: for work done in another one, its actions that ran are the evidence.
   What was deleted, closed or moved away is not on the screen: the action that did it and what it left no longer shown
   are the evidence, when that is what the person named.
