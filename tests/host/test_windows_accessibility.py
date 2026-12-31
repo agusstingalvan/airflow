@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import pytest
-
 from runtime.host.windows.accessibility import SYSTEMWIDE, WindowsAccessibility
 from runtime.host.windows.geometry import Desktop, Monitor
 

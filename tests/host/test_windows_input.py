@@ -3,12 +3,7 @@ from __future__ import annotations
 import pytest
 
 from runtime.host.windows.geometry import Desktop, Monitor
-from runtime.host.windows.input import (
-    DRAG_STEPS,
-    GLIDE_STEPS,
-    WindowsInput,
-    wheel_units,
-)
+from runtime.host.windows.input import WindowsInput
 
 DESKTOP_ANSWER: dict[str, object] = {
     "virtual": [0, 0, 1920, 1080],

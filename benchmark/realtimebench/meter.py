@@ -22,7 +22,7 @@ MAXIMUM_PENDING_JUDGES = 4
 def _collect_judge(send: Callable[[], Receipt], deadline: float, reply: Future[httpx.Response]) -> None:
     try:
         reply.set_result(send().judge_reply(deadline))
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - every worker failure must reach the waiter
         reply.set_exception(error)
 
 

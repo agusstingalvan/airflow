@@ -6,7 +6,7 @@ from vendor.opendive.mac import tree as T
 from vendor.opendive.mac.walk import Limits, walk_menu, walk_window
 
 from .accessibility import WindowsAccessibility
-from .bridge import Bridge, Transport
+from .bridge import Transport
 from .geometry import Desktop
 
 
