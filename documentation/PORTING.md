@@ -61,6 +61,13 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   virtual-screen metrics in `clients/windows/native/src/system.rs` and global point conversion in
   `runtime/host/windows/geometry.py`. Its tests use a fake transport and fake monitors and never
   touch the desktop. The Windows host is not enabled yet.
+- The Windows `ScreenReader` accessibility layer lives in `runtime/host/windows/reader.py`,
+  `runtime/host/windows/accessibility.py` and `runtime/host/windows/screen.py`: UI Automation
+  through the native module in `clients/windows/native/src/screen.rs` (`uia.rs`, `roles.rs`),
+  with UIA control types mapped to the AX roles the engine already understands, frames converted
+  to canonical points in Python, password fields marked with the `IsPassword` subrole, and tests
+  driven through a fake transport. The Windows host is not enabled yet and the engine cutover to
+  host calls is still pending.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send

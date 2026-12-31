@@ -1,6 +1,12 @@
+mod attributes;
 mod bridge;
 mod input;
+mod patterns;
+mod roles;
+mod screen;
 mod system;
+mod uia;
+mod windowing;
 
 pub use bridge::{Reply, airflow_call, airflow_reply_free};
 
@@ -42,6 +48,7 @@ pub fn dispatch(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str
     match module {
         "system" => system::dispatch(suffix, payload),
         "input" => input::dispatch(suffix, payload),
+        "screen" => screen::dispatch(suffix, payload),
         _ => Err(UNKNOWN_OPERATION),
     }
 }
