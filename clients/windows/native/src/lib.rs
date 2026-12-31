@@ -1,4 +1,6 @@
 mod bridge;
+mod input;
+mod system;
 
 pub use bridge::{Reply, airflow_call, airflow_reply_free};
 
@@ -8,14 +10,14 @@ use serde::de::DeserializeOwned;
 pub const MAXIMUM_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 pub const VERSION: u32 = 1;
 
-const UNKNOWN_OPERATION: &str = "unknown operation";
+pub(crate) const UNKNOWN_OPERATION: &str = "unknown operation";
 const INVALID_OPERATION: &str = "operation needs a module and a suffix";
-const INVALID_PAYLOAD: &str = "payload is not a JSON object";
+pub(crate) const INVALID_PAYLOAD: &str = "payload is not a JSON object";
 const INVALID_ANSWER: &str = "answer cannot be encoded";
-const UNDECODABLE_PAYLOAD: &str = "payload cannot be decoded";
+pub(crate) const UNDECODABLE_PAYLOAD: &str = "payload cannot be decoded";
 
 #[derive(serde::Deserialize)]
-struct EmptyRequest {}
+pub(crate) struct EmptyRequest {}
 
 /// Encode `answer` as the UTF-8 JSON the Python transport reads.
 pub fn encode<T: Serialize>(answer: &T) -> Result<Vec<u8>, &'static str> {
@@ -38,7 +40,8 @@ pub fn dispatch(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str
     let (module, suffix) = split_operation(operation)?;
 
     match module {
-        "system" => system(suffix, payload),
+        "system" => system::dispatch(suffix, payload),
+        "input" => input::dispatch(suffix, payload),
         _ => Err(UNKNOWN_OPERATION),
     }
 }
@@ -62,19 +65,6 @@ fn split_operation(operation: &str) -> Result<(&str, &str), &'static str> {
     }
 
     Ok((module, suffix))
-}
-
-fn system(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str> {
-    match operation {
-        "version" => answer_version(payload),
-        _ => Err(UNKNOWN_OPERATION),
-    }
-}
-
-fn answer_version(payload: &[u8]) -> Result<Vec<u8>, &'static str> {
-    decode::<EmptyRequest>(payload)?;
-
-    encode(&VERSION)
 }
 
 #[cfg(test)]
