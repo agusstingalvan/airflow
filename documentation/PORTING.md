@@ -55,6 +55,12 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   task and session, with a one-mebibyte message cap, timeouts and explicit errors. macOS opens it
   over Foundation in `runtime/host/gemini_socket.py`. The engine (`runtime/realtime/`) depends on
   the wrapper, never on a platform socket library.
+- The Windows `Input` implementation lives in `runtime/host/windows/input.py`: keyboard, Unicode
+  text, pointer, drag and wheel through `SendInput` over the native bridge in
+  `clients/windows/native/src/input.rs`, with per-monitor DPI awareness, monitor enumeration and
+  virtual-screen metrics in `clients/windows/native/src/system.rs` and global point conversion in
+  `runtime/host/windows/geometry.py`. Its tests use a fake transport and fake monitors and never
+  touch the desktop. The Windows host is not enabled yet.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
