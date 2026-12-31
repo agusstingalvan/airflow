@@ -81,6 +81,14 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   hold key to talk with its virtual-key table in `data/windows.yaml`, and `secure_input_active`
   that fails closed by reading the focused element through UI Automation and the front process.
   The tests use fake hooks. The Windows host is not enabled yet.
+- The Windows `Clipboard`, `Permissions` and `Secrets` capabilities live in
+  `runtime/host/windows/clipboard.py`, `runtime/host/windows/permissions.py` and
+  `runtime/host/windows/secrets.py`. `Clipboard` uses `OpenClipboard`, `GetClipboardData`,
+  `SetClipboardData` and `GetClipboardSequenceNumber` behind an injectable API;
+  `Permissions` reports honest states with the microphone read from the Windows privacy
+  registry and offers `ms-settings:` URIs; `Secrets` reads environment variables and the
+  Windows Credential Manager. Their tests use fakes and never touch the real clipboard,
+  registry, Credential Manager or settings. The Windows host is not enabled yet.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
