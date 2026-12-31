@@ -75,6 +75,12 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   reads the default browser and the default app per extension from the registry; `Browser`
   navigates with Ctrl+L and typed text and reads the page URL from the address bar through UI
   Automation. The Windows host is not enabled yet.
+- The Windows `Guards` capability lives in `runtime/host/windows/guards.py` and
+  `runtime/host/windows/hooks.py`: low-level `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks through
+  `ctypes`, double Escape to stop, takeover from keyboard, mouse, wheel or pointer movement,
+  hold key to talk with its virtual-key table in `data/windows.yaml`, and `secure_input_active`
+  that fails closed by reading the focused element through UI Automation and the front process.
+  The tests use fake hooks. The Windows host is not enabled yet.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
