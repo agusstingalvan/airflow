@@ -104,6 +104,8 @@ const PORTABLE_TESTS = [
   "tests/routing/test_verb_index.py",
   "tests/routing/test_verbprecision.py",
   "tests/host/test_windows_accessibility.py",
+  "tests/host/test_windows_apps.py",
+  "tests/host/test_windows_browser.py",
   "tests/host/test_windows_geometry.py",
   "tests/host/test_windows_input.py",
   "tests/host/test_windows_input_motion.py",

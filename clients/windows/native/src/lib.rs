@@ -1,9 +1,12 @@
+mod apps;
 mod attributes;
 mod bridge;
 mod input;
 mod patterns;
+mod registry;
 mod roles;
 mod screen;
+mod startmenu;
 mod system;
 mod uia;
 mod windowing;
@@ -46,6 +49,7 @@ pub fn dispatch(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str
     let (module, suffix) = split_operation(operation)?;
 
     match module {
+        "apps" => apps::dispatch(suffix, payload),
         "system" => system::dispatch(suffix, payload),
         "input" => input::dispatch(suffix, payload),
         "screen" => screen::dispatch(suffix, payload),
