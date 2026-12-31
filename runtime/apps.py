@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import os
+from collections.abc import Mapping
 from functools import lru_cache
 
 from .host import appcatalog
@@ -119,9 +120,19 @@ def _is_one_app(names: list[str], installed: dict[str, str]) -> bool:
 
 def resolve(name: str, cutoff: float = 0.72, prefix: bool = True) -> tuple[str, str] | None:
     """(bundle path, how) for a spoken or written app name; None when nothing is close."""
-    idx = index()
+    return resolve_in(index(), name, cutoff, prefix)
+
+
+def resolve_in(
+    index: Mapping[str, str],
+    name: str,
+    cutoff: float = 0.72,
+    prefix: bool = True,
+) -> tuple[str, str] | None:
+    """(app path, how) for a spoken or written app name inside `index`; None when nothing is close."""
+    idx = index
     k = fold(name).strip()
-    if k.endswith(".app"):
+    if k.endswith(".app") or k.endswith(".exe"):
         k = k[:-4]
     if k in idx:
         return idx[k], "exact"

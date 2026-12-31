@@ -68,6 +68,13 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   to canonical points in Python, password fields marked with the `IsPassword` subrole, and tests
   driven through a fake transport. The Windows host is not enabled yet and the engine cutover to
   host calls is still pending.
+- The Windows `Apps` and `Browser` capabilities live in `runtime/host/windows/apps.py` and
+  `runtime/host/windows/browser.py` over the native module in
+  `clients/windows/native/src/apps.rs`. `Apps` indexes Start Menu shortcuts and App Paths,
+  resolves names with the shared `runtime/apps.resolve_in`, launches with `ShellExecuteW`, and
+  reads the default browser and the default app per extension from the registry; `Browser`
+  navigates with Ctrl+L and typed text and reads the page URL from the address bar through UI
+  Automation. The Windows host is not enabled yet.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
