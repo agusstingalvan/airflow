@@ -128,7 +128,7 @@ const PORTABLE_TESTS = [
 
 export default {
   checks: {
-    test: `uv run --no-sync python -m pytest -q ${PORTABLE_TESTS}`,
+    test: `uv sync --locked --python 3.12 --quiet && uv run --no-sync python -m pytest -q ${PORTABLE_TESTS}`,
   },
   policy: {
     forbidUnitTests: false,
