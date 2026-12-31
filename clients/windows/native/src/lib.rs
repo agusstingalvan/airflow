@@ -3,6 +3,7 @@ mod attributes;
 mod bridge;
 mod input;
 mod patterns;
+mod pointer;
 mod registry;
 mod roles;
 mod screen;
