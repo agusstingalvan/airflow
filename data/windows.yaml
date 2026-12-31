@@ -60,3 +60,13 @@ win32:
     # UI Automation marks a credential control with its IsPassword property.
     secure_subroles:
       - IsPassword
+  activation:
+    # Virtual keys of the keys that can be held to talk on this platform.
+    keys:
+      right_control: {vk: 163, modifier: true}
+      left_control: {vk: 162, modifier: true}
+      right_alt: {vk: 165, modifier: true}
+      left_alt: {vk: 164, modifier: true}
+      right_shift: {vk: 161, modifier: true}
+      f5: {vk: 116, modifier: false}
+      f6: {vk: 117, modifier: false}
