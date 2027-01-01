@@ -180,7 +180,7 @@ fn window_process_id(hwnd: HWND) -> Option<u32> {
     Some(pid)
 }
 
-fn window_frame_pixels(hwnd: HWND) -> Option<[i32; 4]> {
+pub(crate) fn window_frame_rect(hwnd: HWND) -> Option<RECT> {
     let mut rect = RECT::default();
     let bounds = unsafe {
         DwmGetWindowAttribute(
@@ -195,7 +195,11 @@ fn window_frame_pixels(hwnd: HWND) -> Option<[i32; 4]> {
         unsafe { GetWindowRect(hwnd, &mut rect).ok()? };
     }
 
-    Some(rect_to_frame(rect))
+    Some(rect)
+}
+
+fn window_frame_pixels(hwnd: HWND) -> Option<[i32; 4]> {
+    Some(rect_to_frame(window_frame_rect(hwnd)?))
 }
 
 pub(crate) fn rect_to_frame(rect: RECT) -> [i32; 4] {

@@ -113,16 +113,40 @@ def test_grab_without_a_window_returns_none() -> None:
 
 def test_grab_window_crops_only_the_requested_part_in_points() -> None:
     transport = FakeTransport({
+        "pixels.frame": {"frame": [-1900, -1040, 8, 6]},
+        "pixels.grab": _grab_answer(8, 6),
+    })
+    pixels = WindowsPixels(bridge=transport, desktop=_desktop())
+
+    image = pixels.grab_window(7, [11.0, 21.0, 2.0, 1.0])
+
+    assert image.size == (4, 2)
+    assert transport.calls[0] == ("pixels.frame", {"window": 7})
+    assert transport.calls[1] == ("pixels.grab", {"window": 7})
+
+
+def test_grab_window_refreshes_the_frame_after_the_window_moves() -> None:
+    frames = iter([
+        {"frame": [-1900, -1040, 8, 6]},
+        {"frame": [-1890, -1040, 8, 6]},
+    ])
+    transport = FakeTransport({
         "pixels.window": {"window": 7, "frame": [-1900, -1040, 8, 6]},
+        "pixels.frame": lambda _payload: next(frames),
         "pixels.grab": _grab_answer(8, 6),
     })
     pixels = WindowsPixels(bridge=transport, desktop=_desktop())
     pixels.window_of(42)
 
-    image = pixels.grab_window(7, [11.0, 21.0, 2.0, 1.0])
+    first = pixels.grab_window(7, [11.0, 21.0, 2.0, 1.0])
+    moved = pixels.grab_window(7, [16.0, 21.0, 2.0, 1.0])
 
-    assert image.size == (4, 2)
-    assert transport.calls[-1] == ("pixels.grab", {"window": 7})
+    assert first.size == (4, 2)
+    assert moved.size == (4, 2)
+    assert [call for call in transport.calls if call[0] == "pixels.frame"] == [
+        ("pixels.frame", {"window": 7}),
+        ("pixels.frame", {"window": 7}),
+    ]
 
 
 def test_grab_window_reads_the_frame_when_no_window_was_selected_first() -> None:

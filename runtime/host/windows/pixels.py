@@ -20,7 +20,6 @@ class WindowsPixels:
     def __init__(self, bridge: Transport | None = None, desktop: Desktop | None = None) -> None:
         self._bridge = bridge
         self._desktop = desktop
-        self._frames: dict[int, list[float]] = {}
 
     def available(self) -> bool:
         """Return whether this process may look at the screen."""
@@ -44,7 +43,6 @@ class WindowsPixels:
                 return None
 
             points = self._load_desktop().rect_to_points(frame)
-            self._frames[window] = points
 
             return window, points
         except Exception:  # noqa: BLE001  a screen read must never raise
@@ -142,11 +140,6 @@ class WindowsPixels:
         return self._desktop
 
     def _window_frame(self, window_number: int) -> list[float] | None:
-        cached = self._frames.get(window_number)
-
-        if cached is not None:
-            return cached
-
         answer = self._transport().call("pixels.frame", {"window": window_number})
 
         if not isinstance(answer, Mapping):
@@ -157,10 +150,7 @@ class WindowsPixels:
         if frame is None or frame[2] <= 0 or frame[3] <= 0:
             return None
 
-        points = self._load_desktop().rect_to_points(frame)
-        self._frames[window_number] = points
-
-        return points
+        return self._load_desktop().rect_to_points(frame)
 
     def _capture(self, window_number: int) -> object | None:
         answer = self._transport().call("pixels.grab", {"window": window_number})
