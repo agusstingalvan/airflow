@@ -81,6 +81,11 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   hold key to talk with its virtual-key table in `data/windows.yaml`, and `secure_input_active`
   that fails closed by reading the focused element through UI Automation and the front process.
   The tests use fake hooks. The Windows host is not enabled yet.
+- The Windows `Pixels` capability lives in `runtime/host/windows/pixels.py` over the native module in
+  `clients/windows/native/src/pixels.rs` (`ocr.rs`, `capture.rs`): window lookup with DWM extended frame
+  bounds, `PrintWindow` capture with a `BitBlt` fallback on a top-down 32-bit DIB, Windows OCR with
+  normalized top-left line boxes, and Pillow pointer crops that replicate the shared point geometry.
+  Its tests use a fake transport and a small BGRA image. The Windows host is not enabled yet.
 - The Windows `Clipboard`, `Permissions` and `Secrets` capabilities live in
   `runtime/host/windows/clipboard.py`, `runtime/host/windows/permissions.py` and
   `runtime/host/windows/secrets.py`. `Clipboard` uses `OpenClipboard`, `GetClipboardData`,

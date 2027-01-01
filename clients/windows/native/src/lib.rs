@@ -1,8 +1,11 @@
 mod apps;
 mod attributes;
 mod bridge;
+mod capture;
 mod input;
+mod ocr;
 mod patterns;
+mod pixels;
 mod pointer;
 mod registry;
 mod roles;
@@ -53,6 +56,7 @@ pub fn dispatch(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str
         "apps" => apps::dispatch(suffix, payload),
         "system" => system::dispatch(suffix, payload),
         "input" => input::dispatch(suffix, payload),
+        "pixels" => pixels::dispatch(suffix, payload),
         "screen" => screen::dispatch(suffix, payload),
         _ => Err(UNKNOWN_OPERATION),
     }
