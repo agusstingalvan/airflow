@@ -12,7 +12,10 @@ BYTES_PER_SAMPLE = 2
 
 class AudioStream(Protocol):
     def write(self, pcm: bytes) -> None:
-        """Play 16-bit mono PCM and wait until it ends."""
+        """Write 16-bit mono PCM to the stream buffer."""
+
+    def drain(self) -> None:
+        """Wait until the device has played all written audio."""
 
     def abort(self) -> None:
         """Stop playback at once and discard buffered audio."""
@@ -30,7 +33,7 @@ class SoundDeviceStream:
         self._stream.start()
 
     def write(self, pcm: bytes) -> None:
-        """Play 16-bit mono PCM and wait until it ends."""
+        """Write 16-bit mono PCM to the stream buffer."""
         if self._is_aborted:
             raise RuntimeError("the audio stream was aborted")
 
@@ -38,6 +41,18 @@ class SoundDeviceStream:
 
         samples = numpy.frombuffer(pcm, dtype=numpy.int16)
         self._stream.write(samples)
+
+    def drain(self) -> None:
+        """Wait until the device has played all written audio."""
+        if self._is_aborted:
+            return
+
+        self._stream.stop()
+
+        if self._is_aborted:
+            return
+
+        self._stream.start()
 
     def abort(self) -> None:
         """Stop playback at once and discard buffered audio."""
@@ -58,6 +73,7 @@ class _QueuedPcm:
     pcm: bytes
     rate: int
     generation: int
+    blocking: bool
     finished: Event = field(default_factory=Event)
 
 
@@ -75,11 +91,11 @@ class SoundDevicePlayer:
 
     def play_blocking(self, pcm: bytes, rate: int) -> None:
         """Play 16-bit mono PCM through sounddevice and wait until it ends."""
-        self._enqueue(pcm, rate).wait()
+        self._enqueue(pcm, rate, blocking=True).wait()
 
     def play(self, pcm: bytes, rate: int) -> None:
         """Queue 16-bit mono PCM through sounddevice without blocking."""
-        self._enqueue(pcm, rate)
+        self._enqueue(pcm, rate, blocking=False)
 
     def stop(self) -> None:
         """Drop queued audio and stop sounddevice playback at once."""
@@ -97,9 +113,14 @@ class SoundDevicePlayer:
             self._abort_stream_locked()
             self._condition.notify_all()
 
-    def _enqueue(self, pcm: bytes, rate: int) -> Event:
+    def _enqueue(self, pcm: bytes, rate: int, blocking: bool) -> Event:
         with self._condition:
-            queued = _QueuedPcm(pcm=pcm, rate=rate, generation=self._generation)
+            queued = _QueuedPcm(
+                pcm=pcm,
+                rate=rate,
+                generation=self._generation,
+                blocking=blocking,
+            )
             self._pending.append(queued)
 
             if self._worker is None:
@@ -125,33 +146,56 @@ class SoundDevicePlayer:
                 self._current = queued
 
             try:
-                self._write_chunk(queued)
+                if self._write_chunk(queued) and queued.blocking:
+                    self._drain_stream(queued)
             finally:
                 with self._condition:
                     self._retire_stream_locked()
                     queued.finished.set()
                     self._current = None
 
-    def _write_chunk(self, queued: _QueuedPcm) -> None:
+    def _write_chunk(self, queued: _QueuedPcm) -> bool:
         with self._condition:
             if queued.generation != self._generation:
-                return
+                return False
 
             stream = self._stream_for_rate_locked(queued.rate)
 
         if stream is None:
-            return
+            return False
+
+        wrote = False
 
         for frame in _frames(queued.pcm, queued.rate):
             with self._condition:
                 if queued.generation != self._generation:
-                    return
+                    return False
 
             try:
                 stream.write(frame)
             except Exception:  # noqa: BLE001  a stopped or lost audio device must not crash playback
                 self._discard_stream(stream)
+                return False
+
+            wrote = True
+
+        return wrote
+
+    def _drain_stream(self, queued: _QueuedPcm) -> None:
+        with self._condition:
+            if queued.generation != self._generation:
                 return
+
+            stream = self._stream
+
+        if stream is None:
+            return
+
+        try:
+            stream.drain()
+        except Exception:  # noqa: BLE001  a stopped or lost audio device must not crash playback
+            self._discard_stream(stream)
+            return
 
     def _stream_for_rate_locked(self, rate: int) -> AudioStream | None:
         if self._stream is not None and (

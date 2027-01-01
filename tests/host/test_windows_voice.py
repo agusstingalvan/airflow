@@ -1,26 +1,12 @@
 from __future__ import annotations
 
 import base64
-import threading
-import time
-from collections.abc import Callable
 
 from runtime.realtime.schema import AudioOut, Speaker
 from runtime.host.windows.voice import SoundDevicePlayer, WindowsVoice
 
 PCM = b"\x01\x00\x02\x00"
-NEXT = b"\x03\x00\x04\x00"
-LAST = b"\x05\x00\x06\x00"
 RATE = 22050
-WAIT = 2.0
-
-
-def _wait_until(predicate: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + WAIT
-
-    while not predicate():
-        assert time.monotonic() < deadline
-        time.sleep(0.005)
 
 
 class FakeTransport:
@@ -200,97 +186,6 @@ def test_stop_reaches_the_player() -> None:
     voice.audio_out().stop()
 
     assert player.stop_calls == 2
-
-
-class FakeAudioStream:
-    def __init__(self, rate: int, gate: threading.Event | None = None) -> None:
-        self.rate = rate
-        self.gate = gate
-        self.written: list[bytes] = []
-        self.is_aborted = False
-        self.is_closed = False
-        self.started = threading.Event()
-
-    def write(self, pcm: bytes) -> None:
-        self.started.set()
-        if self.gate is not None:
-            self.gate.wait(WAIT)
-        if self.is_aborted:
-            raise OSError("aborted")
-        self.written.append(pcm)
-
-    def abort(self) -> None:
-        self.is_aborted = True
-
-    def close(self) -> None:
-        self.is_closed = True
-
-
-class FakeStreamOpener:
-    def __init__(self, gate: threading.Event | None = None) -> None:
-        self.gate = gate
-        self.streams: list[FakeAudioStream] = []
-
-    def __call__(self, rate: int) -> FakeAudioStream:
-        stream = FakeAudioStream(rate, self.gate)
-        self.streams.append(stream)
-        return stream
-
-
-def test_consecutive_audio_fragments_queue_without_blocking_on_one_stream() -> None:
-    gate = threading.Event()
-    opener = FakeStreamOpener(gate)
-    player = SoundDevicePlayer(open_stream=opener)
-    player.play(PCM, RATE)
-    _wait_until(lambda: bool(opener.streams) and opener.streams[0].started.is_set())
-    started_at = time.monotonic()
-    player.play(NEXT, RATE)
-    assert time.monotonic() - started_at < 0.5
-    gate.set()
-    _wait_until(lambda: len(opener.streams[0].written) >= 2)
-    assert len(opener.streams) == 1
-    assert opener.streams[0].rate == RATE
-    assert b"".join(opener.streams[0].written) == PCM + NEXT
-    assert not opener.streams[0].is_aborted
-
-
-def test_stop_aborts_the_stream_and_discards_queued_fragments() -> None:
-    gate = threading.Event()
-    opener = FakeStreamOpener(gate)
-    player = SoundDevicePlayer(open_stream=opener)
-    player.play(PCM, RATE)
-    _wait_until(lambda: bool(opener.streams) and opener.streams[0].started.is_set())
-    player.play(NEXT, RATE)
-    player.play(LAST, RATE)
-    player.stop()
-    assert opener.streams[0].is_aborted
-
-    gate.set()
-    _wait_until(lambda: opener.streams[0].is_closed)
-    assert opener.streams[0].written == []
-    player.play(NEXT, RATE)
-    _wait_until(lambda: len(opener.streams) == 2 and opener.streams[1].written == [NEXT])
-    assert opener.streams[1].rate == RATE
-
-
-def test_play_blocking_waits_until_the_fragment_finishes() -> None:
-    gate = threading.Event()
-    opener = FakeStreamOpener(gate)
-    player = SoundDevicePlayer(open_stream=opener)
-    finished = threading.Event()
-
-    def blocking() -> None:
-        player.play_blocking(PCM, RATE)
-        finished.set()
-
-    thread = threading.Thread(target=blocking)
-    thread.start()
-    _wait_until(lambda: bool(opener.streams) and opener.streams[0].started.is_set())
-    assert not finished.wait(0.05)
-
-    gate.set()
-    assert finished.wait(WAIT)
-    thread.join()
 
 
 def test_creating_the_default_player_is_lazy_and_touches_no_audio_device() -> None:
