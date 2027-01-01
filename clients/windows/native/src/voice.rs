@@ -10,6 +10,10 @@ const MINIMUM_SPEAKING_RATE: f64 = 0.5;
 const MAXIMUM_SPEAKING_RATE: f64 = 6.0;
 const DEFAULT_SPEAKING_RATE: f64 = 1.0;
 const READ_CHUNK_BYTES: u32 = 64 * 1024;
+const LINEAR_PCM_FORMAT: u16 = 1;
+const MONO_CHANNELS: u16 = 1;
+const PCM_BITS_PER_SAMPLE: u16 = 16;
+const PCM_SAMPLE_BYTES: u16 = 2;
 
 #[derive(Deserialize)]
 struct SynthesizeRequest {
@@ -193,25 +197,44 @@ pub(crate) fn parse_wave(bytes: &[u8]) -> Option<(u32, &[u8])> {
         }
 
         if id == b"fmt " {
-            if size < 16 {
-                return None;
-            }
-
-            let found = u32::from_le_bytes(bytes[start + 4..start + 8].try_into().ok()?);
-
-            if found == 0 {
-                return None;
-            }
-
-            sample_rate = Some(found);
+            sample_rate = Some(parse_format(&bytes[start..end])?);
         } else if id == b"data" {
-            pcm = Some(&bytes[start..end]);
+            let samples = &bytes[start..end];
+
+            if samples.len() % usize::from(PCM_SAMPLE_BYTES) != 0 {
+                return None;
+            }
+
+            pcm = Some(samples);
         }
 
         offset = end + (size & 1);
     }
 
     Some((sample_rate?, pcm?))
+}
+
+fn parse_format(chunk: &[u8]) -> Option<u32> {
+    if chunk.len() < 16 {
+        return None;
+    }
+
+    let format = u16::from_le_bytes(chunk[0..2].try_into().ok()?);
+    let channels = u16::from_le_bytes(chunk[2..4].try_into().ok()?);
+    let sample_rate = u32::from_le_bytes(chunk[4..8].try_into().ok()?);
+    let block_align = u16::from_le_bytes(chunk[12..14].try_into().ok()?);
+    let bits_per_sample = u16::from_le_bytes(chunk[14..16].try_into().ok()?);
+
+    if format != LINEAR_PCM_FORMAT
+        || channels != MONO_CHANNELS
+        || bits_per_sample != PCM_BITS_PER_SAMPLE
+        || block_align != PCM_SAMPLE_BYTES
+        || sample_rate == 0
+    {
+        return None;
+    }
+
+    Some(sample_rate)
 }
 
 #[cfg(test)]

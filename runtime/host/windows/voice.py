@@ -7,6 +7,7 @@ from typing import Protocol
 from runtime.realtime.schema import AudioOut, Speaker
 
 from .bridge import Bridge, Transport
+from .player import SoundDevicePlayer
 
 DEFAULT_PLAYBACK_RATE = 24000
 
@@ -20,29 +21,6 @@ class Player(Protocol):
 
     def stop(self) -> None:
         """Stop playback at once."""
-
-
-class SoundDevicePlayer:
-    def play_blocking(self, pcm: bytes, rate: int) -> None:
-        """Play 16-bit mono PCM through sounddevice and wait until it ends."""
-        self._play(pcm, rate, blocking=True)
-
-    def play(self, pcm: bytes, rate: int) -> None:
-        """Queue 16-bit mono PCM through sounddevice without blocking."""
-        self._play(pcm, rate, blocking=False)
-
-    def stop(self) -> None:
-        """Stop sounddevice playback at once."""
-        import sounddevice
-
-        sounddevice.stop()
-
-    def _play(self, pcm: bytes, rate: int, blocking: bool) -> None:
-        import numpy
-        import sounddevice
-
-        samples = numpy.frombuffer(pcm, dtype=numpy.int16)
-        sounddevice.play(samples, samplerate=rate, blocking=blocking)
 
 
 class WindowsSpeaker:
