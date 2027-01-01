@@ -13,6 +13,7 @@ mod screen;
 mod startmenu;
 mod system;
 mod uia;
+mod voice;
 mod windowing;
 
 pub use bridge::{Reply, airflow_call, airflow_reply_free};
@@ -58,6 +59,7 @@ pub fn dispatch(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str
         "input" => input::dispatch(suffix, payload),
         "pixels" => pixels::dispatch(suffix, payload),
         "screen" => screen::dispatch(suffix, payload),
+        "voice" => voice::dispatch(suffix, payload),
         _ => Err(UNKNOWN_OPERATION),
     }
 }
