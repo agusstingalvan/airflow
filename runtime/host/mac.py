@@ -116,8 +116,8 @@ class _MacInput:
             self._keys_backend = keys
         return self._keys_backend
 
-    def press(self, combo: str, should_stop: Callable[[], bool] | None = None) -> None:
-        self._keys().press(combo)
+    def press(self, combo: str, should_stop: Callable[[], bool] | None = None) -> bool:
+        return self._keys().press(combo)
 
     def type_text(self, text: str, should_stop: Callable[[], bool] | None = None) -> bool:
         return self._keys().type_text(text, should_stop=should_stop)

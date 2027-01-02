@@ -1,9 +1,11 @@
 """What the user is looking at when a command starts, for commands that depend on it."""
 from __future__ import annotations
 
+import sys
 from collections import deque
 from urllib.parse import urlsplit
 
+from . import host
 from .backgroundedit import attribute_text
 from .fast import config
 
@@ -12,8 +14,16 @@ MAX_TRAVERSAL_NODES = 400
 WEB_SCHEMES = {"http", "https"}
 
 
-def front_url(reader) -> str | None:
+def _is_windows(platform: str | None = None) -> bool:
+    """Whether the platform is Windows, the real one when omitted."""
+    return (sys.platform if platform is None else platform) == "win32"
+
+
+def front_url(reader, platform: str | None = None) -> str | None:
     """The URL of the page in the front browser window, when the front app is a browser."""
+    if _is_windows(platform):
+        return host.current().browser.front_url(reader)
+
     try:
         app = reader.front() or {}
         if not isinstance(app, dict):

@@ -28,9 +28,12 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
 - `runtime/executor.py` accepts an optional `input_device: host.Input` for direct pointer events:
   `click`, `glide_to`, `drag` and `pointer_position`. Without it, the pointer path lazily resolves
   `host.current().input`. `Input.click` takes `button` and `settle_s`; point clicks pass
-  `button="right"` for menus and `settle_s=0.0`. Keyboard and text entry (`runtime/keys.py`),
-  accessibility actions, target lookup and the raw tree factory (`runtime/axtree.py:make_reader`)
-  are still macOS-specific. `tests/actions/test_executor_input.py` covers the injected path.
+  `button="right"` for menus and `settle_s=0.0`. On Windows, keyboard and text entry
+  (`runtime/keys.py`), scrolling (`runtime/scroll.py`), apps (`runtime/apps.py`) and the front
+  page URL (`runtime/context.py`) delegate to the host; macOS and Linux keep the existing
+  behavior. Accessibility actions, target lookup and the raw tree factory
+  (`runtime/axtree.py:make_reader`) are still macOS-specific.
+  `tests/actions/test_executor_input.py` covers the injected path.
 - `runtime/host/clipboard.py` implements the macOS `Clipboard` protocol as `MacClipboard`. It
   resolves `NSPasteboard.generalPasteboard()` lazily (or takes an injected pasteboard or board
   factory), returns `None` from `get` when there is no text or the pasteboard is unreadable,
@@ -119,6 +122,16 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `WindowsSecrets`, an `Audio` adapter over `runtime/audio.py` and `WindowsVoice`), and
   `_make("win32")` returns it. Importing it and constructing it loads no native library and makes
   no Win32 call. The engine cutover to host calls is still pending.
+- The engine cutover for input, scrolling, apps and browser address is in place for Windows.
+  On `win32`, `runtime/keys.py` delegates press, text, pointer and modifier release to
+  `host.current().input` (with `KeyError_` aliased to the Windows combo error and simple platform
+  values for locale, media keys and pointer idle time), `runtime/scroll.py` turns the wheel and
+  reads the virtual desktop height through the Windows input adapter, `runtime/apps.py` reads
+  the installed index, browser detection and default app from `host.current().apps`, and
+  `runtime/context.py:front_url` delegates to `host.current().browser`. The platform dispatch
+  takes the platform as an optional parameter, so it is tested off Windows with a fake host;
+  `darwin` and `linux` keep their existing behavior. The accessibility reader and the remaining
+  safety and permission modules still have their engine cutover pending.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
@@ -409,9 +422,9 @@ High-priority blockers in the current code:
   on it.
 - `runtime/axtree.py:make_reader` still constructs the vendored macOS AX reader; there is no raw
   tree factory behind the host boundary.
-- Keyboard and text input (`runtime/keys.py`), scrolling (`runtime/scroll.py`), target and AX
-  handling (`runtime/target.py` and the remaining `runtime/executor.py` paths) are still
-  macOS-specific.
+- Target and AX handling (`runtime/target.py` and the remaining `runtime/executor.py` paths)
+  are still macOS-specific; keyboard and text input, scrolling, apps and the front page URL
+  delegate to the host on Windows.
 - Spoken output, the realtime socket and process-targeted input are macOS adapters:
   `runtime/host/speech.py` (AVFoundation), `runtime/host/gemini_socket.py` and
   `runtime/host/websocket.py` (Foundation) and `runtime/background/keys.py: PidBridge`

@@ -80,8 +80,9 @@ def test_press_shift_tab_holds_then_releases_in_reverse_order() -> None:
     transport = FakeTransport()
     device = WindowsInput(bridge=transport, desktop=_desktop())
 
-    device.press("shift+tab")
+    result = device.press("shift+tab")
 
+    assert result is True
     assert _input_calls(transport) == [
         ("input.key", {"vk": 0x10, "down": True}),
         ("input.key", {"vk": 0x09, "down": True}),
@@ -94,8 +95,9 @@ def test_press_does_nothing_when_stopped() -> None:
     transport = FakeTransport()
     device = WindowsInput(bridge=transport, desktop=_desktop())
 
-    device.press("enter", should_stop=lambda: True)
+    result = device.press("enter", should_stop=lambda: True)
 
+    assert result is False
     assert transport.calls == []
 
 
@@ -164,6 +166,30 @@ def test_click_double_uses_the_desktop_scale_for_every_click() -> None:
         ("input.button", {"button": "left", "down": True}),
         ("input.button", {"button": "left", "down": False}),
     ]
+
+
+def test_move_pointer_sends_the_converted_point() -> None:
+    transport = FakeTransport()
+    desktop = _desktop(scale=2.0, virtual=(0.0, 0.0, 3840.0, 2160.0))
+
+    WindowsInput(bridge=transport, desktop=desktop).move_pointer(10.0, 20.0)
+
+    assert _input_calls(transport) == [("input.move", {"x": 20, "y": 40})]
+
+
+def test_screen_height_is_the_virtual_desktop_height_in_points() -> None:
+    desktop = _desktop(scale=2.0, virtual=(0.0, 0.0, 3840.0, 2160.0))
+
+    assert WindowsInput(bridge=FakeTransport(), desktop=desktop).screen_height() == 1080.0
+
+
+def test_screen_height_falls_back_to_zero_when_the_desktop_cannot_be_read() -> None:
+    def fail(_payload: dict[str, object]) -> object:
+        raise OSError("monitor query failed")
+
+    transport = FakeTransport({"system.monitors": fail})
+
+    assert WindowsInput(bridge=transport).screen_height() == 0.0
 
 
 def test_click_with_right_button_uses_the_right_button() -> None:

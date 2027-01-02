@@ -4,15 +4,22 @@ import re
 import time
 from collections.abc import Callable
 
-from . import layout
+from . import host, layout
 from .host import events
 from .host.events import (
     MAGIC as MAGIC, MEDIA, MODIFIER_KEYCODES as MODIFIER_KEYCODES, MODS, acting_on as acting_on,
-    is_hardware_app, is_ours as is_ours, media, own_codes as _own_codes, owns_any as owns_any,
-    pointer_position, release_modifiers as release_modifiers, release_own as _release_own,
+    own_codes as _own_codes, owns_any as owns_any, release_own as _release_own,
+)
+from .keycombos import (
+    KeyError_ as KeyError_, key_error_class as key_error_class, parse_combo as parse_combo,
+    parse_combo_parts as parse_combo_parts, resolve_combo as resolve_combo,
+)
+from .keyhost import (
+    is_hardware_app as is_hardware_app, is_ours as is_ours, media as media, on_windows as _on_windows,
+    pointer_position as pointer_position, release_modifiers as release_modifiers,
     release_owned as release_owned, warm as warm,
 )
-from .layout import KEYCODES, MOVING_STROKES, Stroke
+from .layout import KEYCODES as KEYCODES, MOVING_STROKES, Stroke
 
 _post = events.post
 _tap = events.tap
@@ -28,56 +35,16 @@ _PHONE_STEP_SECONDS = 0.012
 _MOVING_CHARACTER = re.compile("([\n\t])")
 
 
-class KeyError_(ValueError):
-    pass
-
-
-def parse_combo_parts(combo: str) -> tuple[str, list[str]]:
-    """Split a combo into its key and its modifiers."""
-    parts = [part for part in combo.lower().replace(" ", "").split("+") if part]
-    if not parts:
-        raise KeyError_("empty key combo")
-
-    *modifiers, key = parts
-    key = layout.CHARACTER_NAMES.get(key, key)
-    if any(modifier not in MODS for modifier in modifiers):
-        raise KeyError_(f"unknown key in {combo!r}")
-
-    return key, modifiers
-
-
-def parse_combo(combo: str) -> tuple[int, list[str]]:
-    """Return a combo's US key code and modifiers."""
-    key, modifiers = parse_combo_parts(combo)
-    if key not in KEYCODES:
-        raise KeyError_(f"unknown key in {combo!r}")
-
-    return KEYCODES[key], modifiers
-
-
-def resolve_combo(combo: str, hardware: bool,
-                  resolve_character: Callable[[str], Stroke | None]) -> Stroke:
-    """Resolve a combo into a physical stroke for the selected input mode."""
-    key, modifiers = parse_combo_parts(combo)
-    if hardware and key in layout.SHIFTED:
-        return Stroke(KEYCODES[layout.SHIFTED[key]], (*modifiers, "shift"))
-    if hardware or len(key) > 1:
-        if key not in KEYCODES:
-            raise KeyError_(f"unknown key in {combo!r}")
-
-        return Stroke(KEYCODES[key], tuple(modifiers))
-
-    stroke = resolve_character(key)
-    if stroke is None:
-        raise KeyError_(f"unknown key {key!r}")
-
-    held = tuple(modifiers) + tuple(modifier for modifier in stroke.modifiers if modifier not in modifiers)
-
-    return Stroke(stroke.keycode, held)
-
-
-def press(combo: str, should_stop: Callable[[], bool] | None = None, pid: int | None = None) -> bool:
+def press(combo: str, should_stop: Callable[[], bool] | None = None, pid: int | None = None,
+          platform: str | None = None) -> bool:
     """Press and release a key combo, allowing cancellation before the effect."""
+    if _on_windows(platform):
+        if pid is not None:
+            return False
+        if should_stop is not None and should_stop():
+            return False
+        return host.current().input.press(combo, should_stop=should_stop)
+
     if should_stop is not None and should_stop():
         return False
 
@@ -108,11 +75,17 @@ def press(combo: str, should_stop: Callable[[], bool] | None = None, pid: int | 
 
 
 def type_text(text: str, chunk: int = 16, delay: float = 0.004,
-              should_stop: Callable[[], bool] | None = None, pid: int | None = None, fills_cells: bool = False) -> bool:
+              should_stop: Callable[[], bool] | None = None, pid: int | None = None, fills_cells: bool = False,
+              platform: str | None = None) -> bool:
     """Use physical keys for single characters, line breaks and tabs, and Unicode for text fields or unmapped keys.
 
     fills_cells: the text goes in a sheet, where a line break or a tab changes cell. A text with tabs always does.
     """
+    if _on_windows(platform):
+        if pid is not None:
+            return False
+        return host.current().input.type_text(text, should_stop=should_stop)
+
     if is_hardware_app():
         return _type_as_keys(text, should_stop)
 
@@ -170,8 +143,13 @@ def _type_as_keys(text: str, should_stop: Callable[[], bool] | None = None) -> b
 
 
 def click(x: float, y: float, count: int = 1,
-          should_stop: Callable[[], bool] | None = None, button: str = "left", settle_s: float = 0.04) -> bool:
+          should_stop: Callable[[], bool] | None = None, button: str = "left", settle_s: float = 0.04,
+          platform: str | None = None) -> bool:
     """Click at a point; count=2 is a double click."""
+    if _on_windows(platform):
+        return host.current().input.click(x, y, count=count, should_stop=should_stop,
+                                          button=button, settle_s=settle_s)
+
     for n in range(1, count + 1):
         if should_stop is not None and should_stop():
             return False
@@ -192,8 +170,11 @@ def click(x: float, y: float, count: int = 1,
     return True
 
 
-def decimal_separator() -> str:
+def decimal_separator(platform: str | None = None) -> str:
     """Read the local decimal separator."""
+    if _on_windows(platform):
+        return "."
+
     try:
         import Foundation
     except ImportError:
@@ -204,8 +185,11 @@ def decimal_separator() -> str:
     return str(mark) if mark else "."
 
 
-def date_order() -> str:
+def date_order(platform: str | None = None) -> str:
     """Read the local numeric date pattern."""
+    if _on_windows(platform):
+        return ""
+
     try:
         import Foundation
     except ImportError:
@@ -217,19 +201,29 @@ def date_order() -> str:
     return str(pattern) if pattern else ""
 
 
-def pointer_idle_seconds() -> float:
+def pointer_idle_seconds(platform: str | None = None) -> float:
     """Read seconds since the last physical pointer move."""
+    if _on_windows(platform):
+        return 0.0
+
     return events.pointer_idle_seconds()
 
 
-def move_pointer(x: float, y: float) -> None:
+def move_pointer(x: float, y: float, platform: str | None = None) -> None:
     """Put the pointer at (x, y) at once, with nothing held down."""
+    if _on_windows(platform):
+        host.current().input.move_pointer(x, y)
+        return
+
     events.send_mouse(events.MouseEvent("move", x, y))
 
 
 def glide_to(x: float, y: float, ms: int = 180, steps: int = 14,
-             should_stop: Callable[[], bool] | None = None) -> bool:
+             should_stop: Callable[[], bool] | None = None, platform: str | None = None) -> bool:
     """Move the pointer along an eased path, checking for cancellation at each step."""
+    if _on_windows(platform):
+        return host.current().input.glide_to(x, y, ms=ms, should_stop=should_stop)
+
     x0, y0 = pointer_position()
     if abs(x - x0) + abs(y - y0) < 3:
         return True
@@ -245,8 +239,11 @@ def glide_to(x: float, y: float, ms: int = 180, steps: int = 14,
 
 
 def drag(x1: float, y1: float, x2: float, y2: float, ms: int = 350, steps: int = 24,
-         should_stop: Callable[[], bool] | None = None) -> bool:
+         should_stop: Callable[[], bool] | None = None, platform: str | None = None) -> bool:
     """Drag between two points, releasing the mouse if interrupted."""
+    if _on_windows(platform):
+        return host.current().input.drag(x1, y1, x2, y2, ms=ms, should_stop=should_stop)
+
     if should_stop is not None and should_stop():
         return False
     _own_codes(set(), set(), mouse=True)
