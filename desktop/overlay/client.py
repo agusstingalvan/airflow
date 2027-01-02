@@ -61,8 +61,9 @@ def _quietly(call: Callable[[], object]) -> None:
 class Overlay:
     """A helper process (maybe absent); every method is safe to call at any time."""
 
-    def __init__(self, process_factory: ProcessFactory | None = None) -> None:
+    def __init__(self, process_factory: ProcessFactory | None = None, platform: str | None = None) -> None:
         self._factory = process_factory or spawn_helper
+        self._platform = platform
         self._proc: subprocess.Popen | None = None
         self._cv = threading.Condition()        # guards the queue, the proc and the flags
         self._queue: deque = deque()
@@ -70,7 +71,9 @@ class Overlay:
         self._writer: threading.Thread | None = None
 
     def start(self) -> bool:
-        """Spawn the helper. False when it could not be started; that is not fatal either."""
+        """Spawn the helper. False when it could not be started; Windows has no overlay helper."""
+        if (sys.platform if self._platform is None else self._platform) == "win32":
+            return False
         with self._cv:
             if self._proc is not None:
                 return True

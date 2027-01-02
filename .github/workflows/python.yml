@@ -199,6 +199,7 @@ jobs:
           tests/host/test_windows_player.py
           tests/host/test_windows_reader.py
           tests/host/test_windows_reader_capture.py
+          tests/host/test_windows_runtime_entry.py
           tests/host/test_windows_safety_cutover.py
           tests/host/test_windows_screen.py
           tests/host/test_windows_secrets.py

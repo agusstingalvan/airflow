@@ -1,8 +1,8 @@
 # Porting Airflow to Windows and Linux
 
-Airflow drives a Mac. Windows and Linux are not supported runtimes yet: the Windows host is
-enabled, the engine cutover is nearly done and the local models are still pending, and Linux has
-no host.
+Airflow drives a Mac. Windows and Linux are not supported runtimes yet: the Windows host and the
+engine cutover are in place, while the local models and the graphical interface are still
+pending, and Linux has no host.
 The engine (the rules, the pack parser, the listening loop, the command life cycle, the session
 loop, the selector, the planner) has no business knowing the operating system, and
 `runtime/host/` is the boundary where the operating system is named. This document describes
@@ -34,7 +34,7 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   page URL (`runtime/context.py`) delegate to the host; macOS and Linux keep the existing
   behavior. The raw tree factory (`runtime/axtree.py:make_reader`) returns the lazy Windows
   reader on `win32`, wrapped in `_MainWindowBackend` when its backend has `pid_of`, `attr_raw`
-  and `systemwide`; accessibility actions and target lookup in the executor are still
+  and `systemwide`; the remaining target lookup and actions in the executor are still
   macOS-specific. `tests/actions/test_executor_input.py` covers the injected path.
 - `runtime/host/clipboard.py` implements the macOS `Clipboard` protocol as `MacClipboard`. It
   resolves `NSPasteboard.generalPasteboard()` lazily (or takes an injected pasteboard or board
@@ -67,7 +67,7 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `clients/windows/native/src/input.rs`, with per-monitor DPI awareness, monitor enumeration and
   virtual-screen metrics in `clients/windows/native/src/system.rs` and global point conversion in
   `runtime/host/windows/geometry.py`. Its tests use a fake transport and fake monitors and never
-  touch the desktop. The engine cutover to host calls is still pending.
+  touch the desktop.
 - The Windows `ScreenReader` accessibility layer lives in `runtime/host/windows/reader.py`,
   `runtime/host/windows/accessibility.py` and `runtime/host/windows/screen.py`: UI Automation
   through the native module in `clients/windows/native/src/screen.rs` (`uia.rs`, `roles.rs`),
@@ -81,7 +81,7 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   resolves names with the shared `runtime/apps.resolve_in`, launches with `ShellExecuteW`, and
   reads the default browser and the default app per extension from the registry; `Browser`
   navigates with Ctrl+L and typed text and reads the page URL from the address bar through UI
-  Automation. The engine cutover to host calls is still pending.
+  Automation.
 - The Windows `Guards` capability lives in `runtime/host/windows/guards.py` and
   `runtime/host/windows/hooks.py`: low-level `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks through
   `ctypes`, double Escape to stop, takeover from keyboard, mouse, wheel or pointer movement,
@@ -93,8 +93,7 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `clients/windows/native/src/pixels.rs` (`ocr.rs`, `capture.rs`): window lookup with DWM extended frame
   bounds, `PrintWindow` capture with a `BitBlt` fallback on a top-down 32-bit DIB, Windows OCR with
   normalized top-left line boxes, and Pillow pointer crops that replicate the shared point geometry.
-  Its tests use a fake transport and a small BGRA image. The engine cutover to host calls is still
-  pending.
+  Its tests use a fake transport and a small BGRA image.
 - The Windows `Clipboard`, `Permissions` and `Secrets` capabilities live in
   `runtime/host/windows/clipboard.py`, `runtime/host/windows/permissions.py` and
   `runtime/host/windows/secrets.py`. `Clipboard` uses `OpenClipboard`, `GetClipboardData`,
@@ -111,8 +110,7 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   speaking rate, parsing the RIFF header down to 16-bit mono PCM and its sample rate; the Python
   adapter synthesizes through the bridge, plays short replies to completion and queues realtime
   PCM without blocking through `sounddevice` behind an injectable player, never raising when the
-  bridge or a voice is missing. Its tests use a fake transport and a fake player. The engine
-  cutover to host calls is still pending.
+  bridge or a voice is missing. Its tests use a fake transport and a fake player.
 - The Windows `Events` capability lives in `runtime/host/windows/events.py` over the native module
   in `clients/windows/native/src/events.rs`: keys, Unicode text, clicks and wheel turns are posted
   to the process's top-level window found with the same rule as `pixels.window` using
@@ -120,14 +118,13 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   are rejected, clicks convert screen pixels to client coordinates, and the wheel carries its
   amount in the high word of `wParam` with the window center as the screen point. The Python
   adapter converts key combos with `press_keys`, points with the `Desktop`, and wheel distance with
-  `wheel_units`, returning false on bridge errors. Its tests use a fake transport. The engine
-  cutover to host calls is still pending.
+  `wheel_units`, returning false on bridge errors. Its tests use a fake transport.
 - `runtime/host/windows/host.py` implements the `Host` aggregate as `WindowsHost`: one lazy adapter
   per protocol (`WindowsScreenReader`, `WindowsInput`, `WindowsApps`, `WindowsBrowser`,
   `WindowsGuards`, `WindowsPixels`, `WindowsClipboard`, `LocalFiles`, `WindowsPermissions`,
   `WindowsSecrets`, an `Audio` adapter over `runtime/audio.py` and `WindowsVoice`), and
   `_make("win32")` returns it. Importing it and constructing it loads no native library and makes
-  no Win32 call. The engine cutover to host calls is still pending.
+  no Win32 call.
 - The engine cutover for input, scrolling, apps and browser address is in place for Windows.
   On `win32`, `runtime/keys.py` delegates press, text, pointer and modifier release to
   `host.current().input` (with `KeyError_` aliased to the Windows combo error and simple platform
@@ -147,6 +144,19 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   no-op on Windows). Tests cover the Windows capture path over a fake transport and the
   delegation with fake hosts; `darwin` and `linux` keep their existing behavior. Target
   handling and the remaining executor paths still have their engine cutover pending.
+- The runtime entry on Windows is in place. On `win32`, `python -m runtime --doctor` and
+  `python -m runtime --text "..."` run without MLX or torch: `axtree.make_reader` returns the lazy
+  Windows reader, the local selector choices (`auto`, `mlx`) fail closed with a clear message
+  because MLX is Apple-only, and `--brain openrouter` (cloud planner) or `--brain local` (localhost
+  endpoint) build the executor. Starting the microphone service without `--text` or `--doctor`
+  fails closed with a message pointing to `--text` and the real-time conversation; the overlay
+  helper is a no-op on Windows, the announcer speaks through the Windows voice adapter, and the
+  local selector encoder fails closed before loading MLX or torch. The decision on local models is
+  in [DECISIONS.md](DECISIONS.md).
+- What remains for Windows: local models and the graphical interface. The local selector and the
+  speech model need a portable backend (ONNX Runtime or llama.cpp) and no new dependency is added
+  without an accepted issue; the tray, settings and overlay belong to the Windows client effort.
+  The real-time conversation uses the Windows socket in `runtime/host/windows/socket.py`.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
@@ -349,7 +359,7 @@ engine, and they should stay as they are:
 | `runtime/appnotes/`, `runtime/mcp/` | App notes and the MCP server; JSON files and JSON-RPC, no platform call |
 | `transcription/base.py`, `transcription/second.py` | The STT interface and the second opinion; models are loaded by the backends |
 | `action/prompt.py`, `action/trigger.py` | Prompt and trigger; pure text |
-| `action/prefilter.py` | Chooses MLX or torch lazily at runtime |
+| `action/prefilter.py` | Chooses MLX or torch lazily at runtime; fails closed on Windows |
 | `desktop/overlay/protocol.py` | The overlay wire format; pure data |
 
 ## Modules that are not neutral, and what in them is specific
@@ -369,7 +379,7 @@ engine, and they should stay as they are:
 | `runtime/vision.py` | Pointer-model pointing, `ApplicationServices`/AX in `nameless_control_at`, AX role mapping, torch/MPS pointer backend; re-exports capture and OCR from `runtime/host/recognition.py` |
 | `runtime/host/recognition.py` | Quartz window capture and image conversion, Vision OCR, AppKit bitmap conversion, and the OCR fallback helper |
 | `runtime/host/speech.py` | AVFoundation and AppKit speech synthesis, the installed voice list, and `sounddevice` output |
-| `runtime/host/gemini_socket.py`, `runtime/host/websocket.py` | Foundation `NSURLSessionWebSocketTask`, the Gemini Live endpoint and its API-key header |
+| `runtime/host/gemini_socket.py`, `runtime/host/websocket.py` | Foundation `NSURLSessionWebSocketTask` on macOS, the Windows opener in `runtime/host/windows/socket.py` on win32, the Gemini Live endpoint and its API-key header |
 | `runtime/background/keys.py` | `PidBridge`: keys and text through `runtime/keys.py`, a click through `runtime/host/events.py`, and a wheel event created with Quartz. A key is refused rather than posted when the app in front takes input at the hardware level |
 | `runtime/host/crop.py` | Default `_QuartzGraphics` and `blank_image` use Quartz; the geometry functions are neutral |
 | `runtime/permissions.py` | ApplicationServices, Quartz, IOKit, AVFoundation, the settings-pane URLs |
@@ -425,9 +435,9 @@ Other data files stay neutral, including `data/sites.yaml` (URLs), `data/scroll.
 
 ## Concrete steps for Windows readiness
 
-These are steps toward a working Windows runtime, not a claim that Windows works. The host is
-enabled in `_make("win32")`, but until the engine cutover and the remaining steps land the docs
-must say Windows is not a supported runtime.
+These are steps toward a working Windows runtime, not a claim that Windows works. The host and the
+engine cutover for input, accessibility and safety are in place, while local models and the
+interface remain pending, so Windows is not a supported runtime yet.
 
 High-priority blockers in the current code:
 
@@ -438,10 +448,10 @@ High-priority blockers in the current code:
 - Target and AX handling (`runtime/target.py` and the remaining `runtime/executor.py` paths)
   are still macOS-specific; keyboard and text input, scrolling, apps and the front page URL
   delegate to the host on Windows.
-- Spoken output, the realtime socket and process-targeted input are macOS adapters:
-  `runtime/host/speech.py` (AVFoundation), `runtime/host/gemini_socket.py` and
-  `runtime/host/websocket.py` (Foundation) and `runtime/background/keys.py: PidBridge`
-  (`CGEventPostToPid`, Quartz wheel). The engine above them is portable and tested with fakes.
+- Spoken output has the Windows voice adapter and the realtime socket opens over
+  `runtime/host/windows/socket.py` on win32, but the background `PidBridge` wheel path in
+  `runtime/background/keys.py` (`CGEventPostToPid`, Quartz wheel) is still macOS-specific. The
+  engine above it is portable and tested with fakes.
 - There is no Windows app yet: `clients/windows/` holds the Rust crates for the wire records, the core's
   transport and the native bridge, and `tools/packaging/windows/` stages its runtime. The app and the disk
   image that `tools/packaging/` builds are for macOS.
@@ -485,10 +495,12 @@ High-priority blockers in the current code:
    click at a window point and a wheel turn for one pid, with the paging keys for a scroll), with
    UI Automation patterns preferred over messages and every delivery read back. Refuse system
    shortcuts.
-7. **Replace Apple-only model paths where required.** Decide and document an approved Windows
-   inference backend for the selector and speech models (for example ONNX Runtime or llama.cpp,
-   with no new dependency until accepted in an issue), keep model loading lazy and local-only, and
-   fail closed when weights are missing. Keep the server startable without torch or transformers.
+7. **Replace Apple-only model paths where required.** The decision is documented in
+   [DECISIONS.md](DECISIONS.md): MLX is Apple-only and no new dependency is added without an
+   accepted issue. An approved Windows inference backend for the selector and speech models (for
+   example ONNX Runtime or llama.cpp) still has to be chosen, with model loading lazy and
+   local-only and failing closed when weights are missing. Keep the server startable without torch
+   or transformers.
 8. **Enable the runtime only after the readiness gate.** Require passing contract and fake tests
    for every protocol, fail-closed safety and guard tests, coordinate and DPI tests,
    fresh-interpreter import checks, portable quality cases and a maintainer smoke test on a real

@@ -176,8 +176,10 @@ your own Mac. Review [privacy and permissions](documentation/PRIVACY.md) before
   [which model runs and what it costs](documentation/INTELLIGENCE.md#which-model-runs-and-what-it-costs).
 - **Pictures are sent as they are.** A cloud planner that reads pictures gets the window in front on
   every turn. You can turn that off in **Settings > Screen**.
-- **Only macOS for now.** The [core](documentation/PORTING.md) is tested on Linux and Windows too, but
-  nothing controls their desktops yet.
+- **Windows is partial.** The Windows host and the engine cutover are in place, but the local
+  models and the graphical interface are not; typed commands use the cloud planner or a local
+  endpoint, and the real-time conversation uses the ported socket. See
+  [porting](documentation/PORTING.md) for what remains.
 
 <br>
 
