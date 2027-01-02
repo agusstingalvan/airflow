@@ -1,7 +1,8 @@
 # Porting Airflow to Windows and Linux
 
-Airflow drives a Mac. Windows and Linux are not implemented and are not supported yet: the
-engine (the rules, the pack parser, the listening loop, the command life cycle, the session
+Airflow drives a Mac. Windows and Linux are not supported runtimes yet: the Windows host is
+enabled, but the engine cutover and the local models are still pending, and Linux has no host.
+The engine (the rules, the pack parser, the listening loop, the command life cycle, the session
 loop, the selector, the planner) has no business knowing the operating system, and
 `runtime/host/` is the boundary where the operating system is named. This document describes
 that boundary, the macOS code that still has to move behind it, and concrete steps for a
@@ -18,9 +19,10 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
 - `runtime/host/schema.py` defines the typed aggregate `Host` protocol: one property per
   capability protocol, so callers and tests can depend on a complete host instead of an untyped
   object. `runtime/host/__init__.py` re-exports `Host` and the capability protocols.
-- `runtime/host/__init__.py` chooses a host by `sys.platform` with `_make(platform)`. Only
-  `darwin` returns `MacHost`; any other platform raises `NotImplementedError` naming the platform
-  and pointing here. `current()` and `set_host()` are typed with `Host`.
+- `runtime/host/__init__.py` chooses a host by `sys.platform` with `_make(platform)`: `darwin`
+  returns `MacHost` and `win32` returns `WindowsHost`; any other platform (Linux today) raises
+  `NotImplementedError` naming the platform and pointing here. `current()` and `set_host()` are
+  typed with `Host`.
 - `runtime/host/mac.py` implements every protocol as one thin adapter delegating to the existing
   macOS code. Frameworks are imported lazily, so constructing `MacHost` does not touch the Mac.
 - `runtime/executor.py` accepts an optional `input_device: host.Input` for direct pointer events:
@@ -60,32 +62,32 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `clients/windows/native/src/input.rs`, with per-monitor DPI awareness, monitor enumeration and
   virtual-screen metrics in `clients/windows/native/src/system.rs` and global point conversion in
   `runtime/host/windows/geometry.py`. Its tests use a fake transport and fake monitors and never
-  touch the desktop. The Windows host is not enabled yet.
+  touch the desktop. The engine cutover to host calls is still pending.
 - The Windows `ScreenReader` accessibility layer lives in `runtime/host/windows/reader.py`,
   `runtime/host/windows/accessibility.py` and `runtime/host/windows/screen.py`: UI Automation
   through the native module in `clients/windows/native/src/screen.rs` (`uia.rs`, `roles.rs`),
   with UIA control types mapped to the AX roles the engine already understands, frames converted
   to canonical points in Python, password fields marked with the `IsPassword` subrole, and tests
-  driven through a fake transport. The Windows host is not enabled yet and the engine cutover to
-  host calls is still pending.
+  driven through a fake transport. The engine cutover to host calls is still pending.
 - The Windows `Apps` and `Browser` capabilities live in `runtime/host/windows/apps.py` and
   `runtime/host/windows/browser.py` over the native module in
   `clients/windows/native/src/apps.rs`. `Apps` indexes Start Menu shortcuts and App Paths,
   resolves names with the shared `runtime/apps.resolve_in`, launches with `ShellExecuteW`, and
   reads the default browser and the default app per extension from the registry; `Browser`
   navigates with Ctrl+L and typed text and reads the page URL from the address bar through UI
-  Automation. The Windows host is not enabled yet.
+  Automation. The engine cutover to host calls is still pending.
 - The Windows `Guards` capability lives in `runtime/host/windows/guards.py` and
   `runtime/host/windows/hooks.py`: low-level `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks through
   `ctypes`, double Escape to stop, takeover from keyboard, mouse, wheel or pointer movement,
   hold key to talk with its virtual-key table in `data/windows.yaml`, and `secure_input_active`
   that fails closed by reading the focused element through UI Automation and the front process.
-  The tests use fake hooks. The Windows host is not enabled yet.
+  The tests use fake hooks. The engine cutover to host calls is still pending.
 - The Windows `Pixels` capability lives in `runtime/host/windows/pixels.py` over the native module in
   `clients/windows/native/src/pixels.rs` (`ocr.rs`, `capture.rs`): window lookup with DWM extended frame
   bounds, `PrintWindow` capture with a `BitBlt` fallback on a top-down 32-bit DIB, Windows OCR with
   normalized top-left line boxes, and Pillow pointer crops that replicate the shared point geometry.
-  Its tests use a fake transport and a small BGRA image. The Windows host is not enabled yet.
+  Its tests use a fake transport and a small BGRA image. The engine cutover to host calls is still
+  pending.
 - The Windows `Clipboard`, `Permissions` and `Secrets` capabilities live in
   `runtime/host/windows/clipboard.py`, `runtime/host/windows/permissions.py` and
   `runtime/host/windows/secrets.py`. `Clipboard` uses `OpenClipboard`, `GetClipboardData`,
@@ -93,15 +95,15 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `Permissions` reports honest states with the microphone read from the Windows privacy
   registry and offers `ms-settings:` URIs; `Secrets` reads environment variables and the
   Windows Credential Manager. Their tests use fakes and never touch the real clipboard,
-  registry, Credential Manager or settings. The Windows host is not enabled yet.
+  registry, Credential Manager or settings. The engine cutover to host calls is still pending.
 - The Windows `Voice` capability lives in `runtime/host/windows/voice.py` over the native module
   in `clients/windows/native/src/voice.rs`: the native side lists the installed voice language
   tags and synthesizes a reply to WAV through `Windows.Media.SpeechSynthesis` with a clamped
   speaking rate, parsing the RIFF header down to 16-bit mono PCM and its sample rate; the Python
   adapter synthesizes through the bridge, plays short replies to completion and queues realtime
   PCM without blocking through `sounddevice` behind an injectable player, never raising when the
-  bridge or a voice is missing. Its tests use a fake transport and a fake player. The Windows host
-  is not enabled yet.
+  bridge or a voice is missing. Its tests use a fake transport and a fake player. The engine
+  cutover to host calls is still pending.
 - The Windows `Events` capability lives in `runtime/host/windows/events.py` over the native module
   in `clients/windows/native/src/events.rs`: keys, Unicode text, clicks and wheel turns are posted
   to the process's top-level window found with the same rule as `pixels.window` using
@@ -109,8 +111,14 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   are rejected, clicks convert screen pixels to client coordinates, and the wheel carries its
   amount in the high word of `wParam` with the window center as the screen point. The Python
   adapter converts key combos with `press_keys`, points with the `Desktop`, and wheel distance with
-  `wheel_units`, returning false on bridge errors. Its tests use a fake transport. The Windows host
-  is not enabled yet.
+  `wheel_units`, returning false on bridge errors. Its tests use a fake transport. The engine
+  cutover to host calls is still pending.
+- `runtime/host/windows/host.py` implements the `Host` aggregate as `WindowsHost`: one lazy adapter
+  per protocol (`WindowsScreenReader`, `WindowsInput`, `WindowsApps`, `WindowsBrowser`,
+  `WindowsGuards`, `WindowsPixels`, `WindowsClipboard`, `LocalFiles`, `WindowsPermissions`,
+  `WindowsSecrets`, an `Audio` adapter over `runtime/audio.py` and `WindowsVoice`), and
+  `_make("win32")` returns it. Importing it and constructing it loads no native library and makes
+  no Win32 call. The engine cutover to host calls is still pending.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
@@ -126,10 +134,12 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   a four-number box and rejects malformed or out-of-grid answers without importing a model, image
   or platform module. `runtime/vision.py` uses it for pointer answers.
 - `tests/system/test_host.py` keeps the engine clean: importing the listed engine modules in a fresh
-  interpreter must not load `AppKit`, `Quartz`, `ApplicationServices`, `Foundation`, `objc`,
-  `Vision`, `mlx` or `torch`. It also checks that `MacHost` covers every protocol and that the
-  server starts without torch or transformers. `tests/protocol/test_host_contract.py` checks the typed
-  `Host` properties, adapter signatures and the refusal of `win32` and `linux` by `_make`.
+  interpreter, including `runtime.host.windows.host`, must not load `AppKit`, `Quartz`,
+  `ApplicationServices`, `Foundation`, `objc`, `Vision`, `mlx` or `torch`. It also checks that
+  `MacHost` and `WindowsHost` cover every protocol and that the server starts without torch or
+  transformers. `tests/protocol/test_host_contract.py` checks the typed `Host` properties, adapter
+  signatures for both hosts and the refusal of `linux` by `_make`. `tests/host/test_windows_host.py`
+  covers the `WindowsHost` construction without loading a native library.
   `tests/system/test_host_clipboard.py` covers the `Clipboard` facade and `MacClipboard` with fakes and
   fresh-interpreter import checks. `tests/vision/test_crop.py` tests clipping and point-to-pixel scaling
   with a fake graphics backend, `tests/vision/test_vision.py` covers the pure coordinates parser and
@@ -139,8 +149,8 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `tests/actions/test_background_*` covers the process-targeted delivery strategies with fake ports,
   including a background scroll delivered with the paging keys and read back from the page.
 
-A new host is a new module (`runtime/host/windows.py`, `runtime/host/linux.py`) with one adapter
-per protocol and one property per protocol on the host object. Nothing in `runtime/` outside
+A new host is a new module (`runtime/host/windows/host.py`, `runtime/host/linux.py`) with one
+adapter per protocol and one property per protocol on the host object. Nothing in `runtime/` outside
 `runtime/host/` should have to change to add a platform. The sections below list the macOS code
 that still has to move behind the interface before that is true.
 
@@ -387,9 +397,9 @@ Other data files stay neutral, including `data/sites.yaml` (URLs), `data/scroll.
 
 ## Concrete steps for Windows readiness
 
-These are steps toward a Windows host, not a claim that Windows works. Until all of them land and
-the checks pass, `_make("win32")` must continue to raise `NotImplementedError` and the docs must
-say Windows is unsupported.
+These are steps toward a working Windows runtime, not a claim that Windows works. The host is
+enabled in `_make("win32")`, but until the engine cutover and the remaining steps land the docs
+must say Windows is not a supported runtime.
 
 High-priority blockers in the current code:
 
@@ -453,11 +463,11 @@ High-priority blockers in the current code:
    inference backend for the selector and speech models (for example ONNX Runtime or llama.cpp,
    with no new dependency until accepted in an issue), keep model loading lazy and local-only, and
    fail closed when weights are missing. Keep the server startable without torch or transformers.
-8. **Enable the host only after the readiness gate.** Require passing contract and fake tests for
-   every protocol, fail-closed safety and guard tests, coordinate and DPI tests, fresh-interpreter
-   import checks, portable quality cases and a maintainer smoke test on a real Windows machine.
-   Only then update `_make`, packaging and user documentation. Linux follows the same gate with
-   AT-SPI2, X11/Wayland input and portal capture caveats.
+8. **Enable the runtime only after the readiness gate.** Require passing contract and fake tests
+   for every protocol, fail-closed safety and guard tests, coordinate and DPI tests,
+   fresh-interpreter import checks, portable quality cases and a maintainer smoke test on a real
+   Windows machine. The host is enabled in `_make`; packaging and user documentation wait for this
+   gate. Linux follows the same gate with AT-SPI2, X11/Wayland input and portal capture caveats.
 
 ## Order to port capabilities
 
