@@ -109,6 +109,7 @@ const PORTABLE_TESTS = [
   "tests/host/test_windows_apps.py",
   "tests/host/test_windows_browser.py",
   "tests/host/test_windows_clipboard.py",
+  "tests/host/test_windows_events.py",
   "tests/host/test_windows_geometry.py",
   "tests/host/test_windows_guards.py",
   "tests/host/test_windows_hooks.py",
