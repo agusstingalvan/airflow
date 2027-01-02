@@ -90,8 +90,8 @@ class Input(Protocol):
     there; the macOS host does.
     """
 
-    def press(self, combo: str, should_stop: ShouldStop | None = None) -> None:
-        """Press and release a key combo ("cmd+l", "enter", "shift+tab")."""
+    def press(self, combo: str, should_stop: ShouldStop | None = None) -> bool:
+        """Press and release a key combo ("cmd+l", "enter", "shift+tab"); False when stopped before sending."""
 
     def type_text(self, text: str, should_stop: ShouldStop | None = None) -> bool:
         """Type any Unicode text; False when stopped part way."""

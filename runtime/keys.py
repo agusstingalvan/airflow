@@ -39,10 +39,11 @@ def press(combo: str, should_stop: Callable[[], bool] | None = None, pid: int | 
           platform: str | None = None) -> bool:
     """Press and release a key combo, allowing cancellation before the effect."""
     if _on_windows(platform):
+        if pid is not None:
+            return False
         if should_stop is not None and should_stop():
             return False
-        host.current().input.press(combo, should_stop=should_stop)
-        return True
+        return host.current().input.press(combo, should_stop=should_stop)
 
     if should_stop is not None and should_stop():
         return False
@@ -81,6 +82,8 @@ def type_text(text: str, chunk: int = 16, delay: float = 0.004,
     fills_cells: the text goes in a sheet, where a line break or a tab changes cell. A text with tabs always does.
     """
     if _on_windows(platform):
+        if pid is not None:
+            return False
         return host.current().input.type_text(text, should_stop=should_stop)
 
     if is_hardware_app():

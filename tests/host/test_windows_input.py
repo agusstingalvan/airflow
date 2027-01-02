@@ -80,8 +80,9 @@ def test_press_shift_tab_holds_then_releases_in_reverse_order() -> None:
     transport = FakeTransport()
     device = WindowsInput(bridge=transport, desktop=_desktop())
 
-    device.press("shift+tab")
+    result = device.press("shift+tab")
 
+    assert result is True
     assert _input_calls(transport) == [
         ("input.key", {"vk": 0x10, "down": True}),
         ("input.key", {"vk": 0x09, "down": True}),
@@ -94,8 +95,9 @@ def test_press_does_nothing_when_stopped() -> None:
     transport = FakeTransport()
     device = WindowsInput(bridge=transport, desktop=_desktop())
 
-    device.press("enter", should_stop=lambda: True)
+    result = device.press("enter", should_stop=lambda: True)
 
+    assert result is False
     assert transport.calls == []
 
 

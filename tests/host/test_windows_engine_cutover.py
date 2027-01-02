@@ -19,8 +19,9 @@ class FakeInput:
         self.pointer = (12.0, 34.0)
         self.height = 900.0
 
-    def press(self, combo: str, should_stop: object = None) -> None:
+    def press(self, combo: str, should_stop: object = None) -> bool:
         self.calls.append(("press", combo, should_stop))
+        return should_stop is None or not should_stop()
 
     def type_text(self, text: str, should_stop: object = None) -> bool:
         self.calls.append(("type_text", text, should_stop))
@@ -125,6 +126,24 @@ def test_press_and_type_text_delegate_to_the_windows_host_input(fake_host: FakeH
         ("press", "ctrl+l", stop),
         ("type_text", "hola", stop),
     ]
+
+
+def test_a_windows_press_reports_the_cancellation_seen_by_the_adapter(fake_host: FakeHost) -> None:
+    checks = iter([False, True])
+    stop = lambda: next(checks)
+
+    assert keys.press("ctrl+l", should_stop=stop, platform="win32") is False
+    assert fake_host.input.calls == [("press", "ctrl+l", stop)]
+
+
+def test_windows_press_for_a_pid_never_uses_global_input(fake_host: FakeHost) -> None:
+    assert keys.press("ctrl+l", pid=41, platform="win32") is False
+    assert fake_host.input.calls == []
+
+
+def test_windows_type_text_for_a_pid_never_uses_global_input(fake_host: FakeHost) -> None:
+    assert keys.type_text("hola", pid=41, platform="win32") is False
+    assert fake_host.input.calls == []
 
 
 def test_pointer_and_key_release_functions_delegate_to_windows_input(fake_host: FakeHost) -> None:

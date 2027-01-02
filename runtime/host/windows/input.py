@@ -42,10 +42,10 @@ class WindowsInput:
         self._bridge = bridge
         self._desktop = desktop
 
-    def press(self, combo: str, should_stop: ShouldStop | None = None) -> None:
-        """Press and release a key combo through the native input bridge."""
+    def press(self, combo: str, should_stop: ShouldStop | None = None) -> bool:
+        """Press and release a key combo; False when stopped before sending it."""
         if should_stop is not None and should_stop():
-            return
+            return False
 
         keys = press_keys(combo, self._resolve_key)
         transport = self._transport()
@@ -60,6 +60,8 @@ class WindowsInput:
         finally:
             for virtual_key in reversed(pressed):
                 transport.call("input.key", {"vk": virtual_key, "down": False})
+
+        return True
 
     def type_text(self, text: str, should_stop: ShouldStop | None = None) -> bool:
         """Type text in chunks and return False when stopped between chunks."""
