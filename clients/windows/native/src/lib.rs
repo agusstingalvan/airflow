@@ -2,6 +2,7 @@ mod apps;
 mod attributes;
 mod bridge;
 mod capture;
+mod events;
 mod input;
 mod ocr;
 mod patterns;
@@ -57,6 +58,7 @@ pub fn dispatch(operation: &str, payload: &[u8]) -> Result<Vec<u8>, &'static str
         "apps" => apps::dispatch(suffix, payload),
         "system" => system::dispatch(suffix, payload),
         "input" => input::dispatch(suffix, payload),
+        "events" => events::dispatch(suffix, payload),
         "pixels" => pixels::dispatch(suffix, payload),
         "screen" => screen::dispatch(suffix, payload),
         "voice" => voice::dispatch(suffix, payload),

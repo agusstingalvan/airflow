@@ -102,6 +102,15 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   PCM without blocking through `sounddevice` behind an injectable player, never raising when the
   bridge or a voice is missing. Its tests use a fake transport and a fake player. The Windows host
   is not enabled yet.
+- The Windows `Events` capability lives in `runtime/host/windows/events.py` over the native module
+  in `clients/windows/native/src/events.rs`: keys, Unicode text, clicks and wheel turns are posted
+  to the process's top-level window found with the same rule as `pixels.window` using
+  `PostMessageW`, never `SendInput`; system keys (the Windows keys, the context menu key and Tab)
+  are rejected, clicks convert screen pixels to client coordinates, and the wheel carries its
+  amount in the high word of `wParam` with the window center as the screen point. The Python
+  adapter converts key combos with `press_keys`, points with the `Desktop`, and wheel distance with
+  `wheel_units`, returning false on bridge errors. Its tests use a fake transport. The Windows host
+  is not enabled yet.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send

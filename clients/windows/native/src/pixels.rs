@@ -112,7 +112,7 @@ fn window_from_i64(value: i64) -> Option<HWND> {
     }
 }
 
-fn find_window(pid: u32) -> Option<(HWND, [i32; 4])> {
+pub(crate) fn find_window(pid: u32) -> Option<(HWND, [i32; 4])> {
     let windows = top_level_windows(pid);
     let mut fallback = None;
 
