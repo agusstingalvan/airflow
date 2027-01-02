@@ -26,10 +26,11 @@ ours from one of the user's and does not stop the agent with its own wheel.
 """
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from typing import Protocol
 
-from . import keys
+from . import host, keys
 
 # Quartz wheel deltas are pixels; a single delta above this is clamped by most apps.
 WHEEL_STEP_PX = 400
@@ -86,14 +87,26 @@ class _QuartzEvents:
         return float(Q.CGDisplayBounds(Q.CGMainDisplayID()).size.height)
 
 
+class _WindowsEvents:
+    """The wheel through the Windows host input adapter and the virtual desktop's height."""
+
+    def wheel(self, dy: float) -> None:
+        host.current().input.wheel(dy)
+
+    def screen_height(self) -> float:
+        return host.current().input.screen_height()
+
+
 class Scroller:
-    def __init__(self, events: ScrollEvents | None = None):
+    def __init__(self, events: ScrollEvents | None = None, platform: str | None = None):
         self._events = events
+        self._platform = platform
 
     @property
     def events(self) -> ScrollEvents:
         if self._events is None:
-            self._events = _QuartzEvents()
+            current = sys.platform if self._platform is None else self._platform
+            self._events = _WindowsEvents() if current == "win32" else _QuartzEvents()
         return self._events
 
     def page(self, direction: str, fraction: float | None = None,

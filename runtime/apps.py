@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import difflib
 import os
+import sys
 from collections.abc import Mapping
 from functools import lru_cache
 
+from . import host
 from .host import appcatalog
 from .lang import available, fold
 
@@ -22,6 +24,11 @@ FOLDER_TO_OPEN = "~"
 MINIMUM_PARTIAL_LETTERS = 4
 
 
+def _is_windows(platform: str | None = None) -> bool:
+    """Whether the platform is Windows, the real one when omitted."""
+    return (sys.platform if platform is None else platform) == "win32"
+
+
 def _system_folder_app() -> list[str]:
     """The app the system opens a folder with: it is an app although it is not in the app folders."""
     found = default_for_path(os.path.expanduser(FOLDER_TO_OPEN))
@@ -29,14 +36,15 @@ def _system_folder_app() -> list[str]:
     return [found] if isinstance(found, str) and found and os.path.isdir(found) else []
 
 
-def default_for_path(path: str) -> str | None:
+def default_for_path(path: str, platform: str | None = None) -> str | None:
     """The app the system opens this path with, or None when nothing can say."""
     catalog = appcatalog.current()
     if catalog is not None:
         return catalog.default_for_path(path)
+    if _is_windows(platform):
+        return host.current().apps.default_for_path(path)
 
     try:
-        from . import host
         return host.current().apps.default_for_path(path)
     except Exception:  # noqa: BLE001  a platform that cannot say names no app
         return None
@@ -72,11 +80,13 @@ def _system_index() -> dict[str, str]:
     return out
 
 
-def index() -> dict[str, str]:
+def index(platform: str | None = None) -> dict[str, str]:
     """Return folded app names mapped to bundle paths from the selected catalogue or installed apps."""
     catalog = appcatalog.current()
     if catalog is not None:
         return catalog.index()
+    if _is_windows(platform):
+        return host.current().apps.index()
     return _system_index()
 
 
@@ -148,11 +158,13 @@ def resolve_in(
     return None
 
 
-def is_browser(app_path: str) -> bool:
+def is_browser(app_path: str, platform: str | None = None) -> bool:
     """Is this bundle one of the browsers of data/fast.yaml?"""
     catalog = appcatalog.current()
     if catalog is not None:
         return catalog.is_browser(app_path)
+    if _is_windows(platform):
+        return host.current().apps.is_browser(app_path)
 
     try:
         from Foundation import NSBundle

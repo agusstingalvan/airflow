@@ -514,15 +514,15 @@ class KeyQuartz(types.ModuleType):
 def test_release_owned_lets_go_only_of_inputs_the_agent_holds(monkeypatch, quartz):
     from runtime import keys as K
     fake = quartz
-    assert K.release_owned() == 0 and fake.posted == []       # nothing of ours is held
+    assert K.release_owned(platform="darwin") == 0 and fake.posted == []       # nothing of ours is held
 
     during = []
 
     def sleeping(seconds):
-        during.append((K.release_owned(), list(fake.posted)))
+        during.append((K.release_owned(platform="darwin"), list(fake.posted)))
 
     monkeypatch.setattr(K.time, "sleep", sleeping)
-    assert K.press("cmd+c") is True
+    assert K.press("cmd+c", platform="darwin") is True
     released, posted = during[0]
     assert released == 2 and not K.owns_any()                 # only cmd (55) and c (8)
     codes = {ev.data.get("code") for ev in posted}

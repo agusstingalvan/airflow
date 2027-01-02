@@ -186,6 +186,21 @@ class WindowsInput:
 
         self._transport().call("input.wheel", {"amount": units})
 
+    def move_pointer(self, x: float, y: float) -> None:
+        """Put the pointer at a canonical point at once."""
+        desktop = self._load_desktop()
+        pixel_x, pixel_y = desktop.to_pixels(x, y)
+        self._transport().call("input.move", {"x": pixel_x, "y": pixel_y})
+
+    def screen_height(self) -> float:
+        """The height of the virtual desktop in canonical points."""
+        try:
+            desktop = self._load_desktop()
+        except (OSError, ValueError):
+            return 0.0
+
+        return float(desktop.virtual[3] / desktop.scale)
+
     def pointer_position(self) -> tuple[float, float]:
         """Read the pointer position in canonical points."""
         desktop = self._load_desktop()
