@@ -1,7 +1,8 @@
 # Porting Airflow to Windows and Linux
 
 Airflow drives a Mac. Windows and Linux are not supported runtimes yet: the Windows host is
-enabled, but the engine cutover and the local models are still pending, and Linux has no host.
+enabled, the engine cutover is nearly done and the local models are still pending, and Linux has
+no host.
 The engine (the rules, the pack parser, the listening loop, the command life cycle, the session
 loop, the selector, the planner) has no business knowing the operating system, and
 `runtime/host/` is the boundary where the operating system is named. This document describes
@@ -31,9 +32,10 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `button="right"` for menus and `settle_s=0.0`. On Windows, keyboard and text entry
   (`runtime/keys.py`), scrolling (`runtime/scroll.py`), apps (`runtime/apps.py`) and the front
   page URL (`runtime/context.py`) delegate to the host; macOS and Linux keep the existing
-  behavior. Accessibility actions, target lookup and the raw tree factory
-  (`runtime/axtree.py:make_reader`) are still macOS-specific.
-  `tests/actions/test_executor_input.py` covers the injected path.
+  behavior. The raw tree factory (`runtime/axtree.py:make_reader`) returns the lazy Windows
+  reader on `win32`, wrapped in `_MainWindowBackend` when its backend has `pid_of`, `attr_raw`
+  and `systemwide`; accessibility actions and target lookup in the executor are still
+  macOS-specific. `tests/actions/test_executor_input.py` covers the injected path.
 - `runtime/host/clipboard.py` implements the macOS `Clipboard` protocol as `MacClipboard`. It
   resolves `NSPasteboard.generalPasteboard()` lazily (or takes an injected pasteboard or board
   factory), returns `None` from `get` when there is no text or the pasteboard is unreadable,
@@ -71,7 +73,8 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   through the native module in `clients/windows/native/src/screen.rs` (`uia.rs`, `roles.rs`),
   with UIA control types mapped to the AX roles the engine already understands, frames converted
   to canonical points in Python, password fields marked with the `IsPassword` subrole, and tests
-  driven through a fake transport. The engine cutover to host calls is still pending.
+  driven through a fake transport. The reader factory and `capture` use it on `win32`; the
+  executor target paths are still macOS-specific.
 - The Windows `Apps` and `Browser` capabilities live in `runtime/host/windows/apps.py` and
   `runtime/host/windows/browser.py` over the native module in
   `clients/windows/native/src/apps.rs`. `Apps` indexes Start Menu shortcuts and App Paths,
@@ -84,7 +87,8 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `ctypes`, double Escape to stop, takeover from keyboard, mouse, wheel or pointer movement,
   hold key to talk with its virtual-key table in `data/windows.yaml`, and `secure_input_active`
   that fails closed by reading the focused element through UI Automation and the front process.
-  The tests use fake hooks. The engine cutover to host calls is still pending.
+  The tests use fake hooks. `runtime/guards.py` installs these watchers from the host; the
+  remaining macOS guard paths stay for mac.
 - The Windows `Pixels` capability lives in `runtime/host/windows/pixels.py` over the native module in
   `clients/windows/native/src/pixels.rs` (`ocr.rs`, `capture.rs`): window lookup with DWM extended frame
   bounds, `PrintWindow` capture with a `BitBlt` fallback on a top-down 32-bit DIB, Windows OCR with
@@ -98,7 +102,9 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   `Permissions` reports honest states with the microphone read from the Windows privacy
   registry and offers `ms-settings:` URIs; `Secrets` reads environment variables and the
   Windows Credential Manager. Their tests use fakes and never touch the real clipboard,
-  registry, Credential Manager or settings. The engine cutover to host calls is still pending.
+  registry, Credential Manager or settings. On `win32`, `runtime/clipboard.py`,
+  `runtime/permissions.py`, `runtime/secrets.py` and `runtime/secure.py` delegate to the current
+  host; the macOS keychain, privacy checks and Carbon probe stay for mac.
 - The Windows `Voice` capability lives in `runtime/host/windows/voice.py` over the native module
   in `clients/windows/native/src/voice.rs`: the native side lists the installed voice language
   tags and synthesizes a reply to WAV through `Windows.Media.SpeechSynthesis` with a clamped
@@ -130,8 +136,17 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   the installed index, browser detection and default app from `host.current().apps`, and
   `runtime/context.py:front_url` delegates to `host.current().browser`. The platform dispatch
   takes the platform as an optional parameter, so it is tested off Windows with a fake host;
-  `darwin` and `linux` keep their existing behavior. The accessibility reader and the remaining
-  safety and permission modules still have their engine cutover pending.
+  `darwin` and `linux` keep their existing behavior.
+- The engine cutover for the accessibility reader and safety modules is in place for Windows.
+  On `win32`, `runtime/axtree.py:make_reader` returns the lazy `WindowsReader` (with its
+  accessibility backend wrapped in `_MainWindowBackend` when `pid_of`, `attr_raw` and
+  `systemwide` exist), so `capture` walks the neutral Windows tree, converts frames to canonical
+  points and marks `IsPassword` subroles secure; `runtime/guards.py` installs the host guards,
+  and `runtime/permissions.py`, `runtime/secrets.py`, `runtime/clipboard.py` and
+  `runtime/secure.py` delegate to the current host capabilities (with `period_substitution` a
+  no-op on Windows). Tests cover the Windows capture path over a fake transport and the
+  delegation with fake hosts; `darwin` and `linux` keep their existing behavior. Target
+  handling and the remaining executor paths still have their engine cutover pending.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
@@ -341,7 +356,7 @@ engine, and they should stay as they are:
 
 | Module | What is macOS-specific |
 |---|---|
-| `runtime/axtree.py` | The AX tree walk, `make_reader` factory and `MacReader` (the vendored accessibility reader); `capture` sets `keep_handles` on the raw reader; live AX handles |
+| `runtime/axtree.py` | The macOS AX tree walk and `MacReader` (the vendored accessibility reader); `make_reader` returns the Windows reader on `win32`; `capture` sets `keep_handles` on the raw reader; live AX handles |
 | `runtime/executor.py` | Pointer `click`, `glide_to`, `drag` and `pointer_position` use injected `host.Input` or lazy `host.current().input`; keyboard and text use `runtime/keys.py`, plus `AXPress`/`AXScrollToVisible`, `/usr/bin/open`, `osascript`, AppKit (`NSRunningApplication`, `NSBundle`) and direct `AXUIElement` calls for focus and hit checks |
 | `runtime/keys.py` | Quartz events through `runtime/host/events.py`, Foundation lookups, ANSI virtual keycodes |
 | `runtime/scroll.py` | Quartz scroll-wheel events, `AXScrollToVisible` |
@@ -420,8 +435,6 @@ High-priority blockers in the current code:
   `ScreenReader` protocol and `_MacScreenReader` omit them, while `runtime/axtree.py:capture` sets
   `keep_handles` on the raw reader and `runtime/target.py` calls `actual_front` and `running_apps`
   on it.
-- `runtime/axtree.py:make_reader` still constructs the vendored macOS AX reader; there is no raw
-  tree factory behind the host boundary.
 - Target and AX handling (`runtime/target.py` and the remaining `runtime/executor.py` paths)
   are still macOS-specific; keyboard and text input, scrolling, apps and the front page URL
   delegate to the host on Windows.

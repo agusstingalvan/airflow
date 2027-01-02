@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 from vendor.opendive.mac import tree as T
 from vendor.opendive.mac.walk import Limits, walk_menu, walk_window
@@ -8,6 +9,25 @@ from vendor.opendive.mac.walk import Limits, walk_menu, walk_window
 from .accessibility import WindowsAccessibility
 from .bridge import Bridge, Transport
 from .geometry import Desktop
+
+
+def is_browser_app(reader: object, pid: int) -> bool:
+    """Whether the process is one of the known browsers on this platform."""
+    from runtime.fast import config
+
+    lookup = getattr(reader, "app_by_pid", None)
+    record = lookup(pid) if callable(lookup) else None
+
+    return ((record or {}).get("bundle_id") or "") in (config().get("browser_bundles") or [])
+
+
+def make_reader(wrap: Callable[[object, Callable[[int], bool]], object]) -> WindowsReader:
+    """Build the lazy Windows reader, wrapping its accessibility when it supports the interface."""
+    reader = WindowsReader()
+    if all(hasattr(reader.ax, name) for name in ("pid_of", "attr_raw", "systemwide")):
+        reader.ax = wrap(reader.ax, lambda pid: is_browser_app(reader, pid))
+
+    return reader
 
 
 class WindowsReader:

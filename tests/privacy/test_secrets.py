@@ -15,18 +15,18 @@ def fake(stdout="", code=0, seen=None):
 
 def test_the_environment_wins_and_the_keychain_is_not_asked():
     seen = []
-    assert secrets.get("K", run=fake("from-keychain", seen=seen), environ={"K": "from-env"}) == "from-env"
+    assert secrets.get("K", run=fake("from-keychain", seen=seen), environ={"K": "from-env"}, platform="darwin") == "from-env"
     assert seen == []
 
 
 def test_the_keychain_answers_when_the_environment_has_nothing():
-    assert secrets.get("K", run=fake("abc\n"), environ={}) == "abc"
-    assert secrets.get("K", run=fake("", code=44), environ={}) is None
+    assert secrets.get("K", run=fake("abc\n"), environ={}, platform="darwin") == "abc"
+    assert secrets.get("K", run=fake("", code=44), environ={}, platform="darwin") is None
 
 
 def test_store_replaces_an_older_key():
     seen = []
-    assert secrets.store("K", "v", run=fake(seen=seen)) is True
+    assert secrets.store("K", "v", run=fake(seen=seen), platform="darwin") is True
     assert seen[0][1:3] == ["add-generic-password", "-U"] and seen[0][-1] == "v"
 
 
@@ -44,8 +44,8 @@ def test_a_key_stored_only_under_the_older_service_is_still_read():
     seen = []
     run = keychain({("che", "K"): "old"}, seen)
 
-    assert secrets.get("K", run=run, environ={}) == "old"
-    assert secrets.stored("K", run=run) is True
+    assert secrets.get("K", run=run, environ={}, platform="darwin") == "old"
+    assert secrets.stored("K", run=run, platform="darwin") is True
     assert all(argv[1] == "find-generic-password" for argv in seen)
 
 
@@ -53,14 +53,14 @@ def test_the_new_service_wins_and_the_older_one_is_not_asked():
     seen = []
     run = keychain({("airflow", "K"): "new", ("che", "K"): "old"}, seen)
 
-    assert secrets.get("K", run=run, environ={}) == "new"
+    assert secrets.get("K", run=run, environ={}, platform="darwin") == "new"
     assert [argv[argv.index("-s") + 1] for argv in seen] == ["airflow"]
 
 
 def test_a_new_key_is_stored_under_the_new_service_only():
     seen = []
 
-    assert secrets.store("K", "v", run=fake(seen=seen)) is True
+    assert secrets.store("K", "v", run=fake(seen=seen), platform="darwin") is True
     assert len(seen) == 1 and seen[0][seen[0].index("-s") + 1] == "airflow"
 
 
@@ -70,7 +70,7 @@ def test_a_timed_out_store_fails_without_the_key_reaching_any_output(capsys, cap
     def timing_out(argv, **kw):
         raise subprocess.TimeoutExpired(cmd=argv, timeout=kw.get("timeout", 10))
 
-    stored = secrets.store("K", secret, run=timing_out)
+    stored = secrets.store("K", secret, run=timing_out, platform="darwin")
 
     captured = capsys.readouterr()
     assert stored is False
@@ -79,10 +79,10 @@ def test_a_timed_out_store_fails_without_the_key_reaching_any_output(capsys, cap
 
 def test_availability_never_requests_a_password_or_retries_after_denial():
     seen = []
-    assert secrets.stored("K", run=keychain({("che", "K"): "legacy"}, seen))
+    assert secrets.stored("K", run=keychain({("che", "K"): "legacy"}, seen), platform="darwin")
     assert len(seen) == 2
     assert all("-w" not in call and "-g" not in call for call in seen)
 
     seen.clear()
-    assert not secrets.stored("K", run=fake(code=1, seen=seen))
+    assert not secrets.stored("K", run=fake(code=1, seen=seen), platform="darwin")
     assert len(seen) == 1

@@ -26,13 +26,13 @@ def test_status_reports_granted_denied_and_unknown():
         "input_monitoring": lambda: False,
         "microphone": boom,
         # screen_recording is not in the table: nothing can be known about it
-    })
+    }, platform="darwin")
     assert state == {"accessibility": True, "input_monitoring": False,
                      "microphone": None, "screen_recording": None}
 
 
 def test_status_keeps_a_check_that_answers_none_and_coerces_the_rest():
-    state = permissions.status({"microphone": lambda: None, "accessibility": lambda: 1})
+    state = permissions.status({"microphone": lambda: None, "accessibility": lambda: 1}, platform="darwin")
     assert state["microphone"] is None
     assert state["accessibility"] is True             # a truthy answer is granted
     assert set(state) == set(permissions.NAMES)       # every name is always present
@@ -78,7 +78,7 @@ def test_the_microphone_check_is_unknown_when_the_framework_is_missing(monkeypat
     monkeypatch.setitem(sys.modules, "AVFoundation", None)      # the wrapper is not installed ...
     monkeypatch.setitem(sys.modules, "objc", None)              # ... and neither is the bridge
 
-    state = permissions.status({"microphone": permissions._microphone_check})
+    state = permissions.status({"microphone": permissions._microphone_check}, platform="darwin")
 
     assert state["microphone"] is None
     assert permissions.missing(state) == []
@@ -113,7 +113,7 @@ def test_missing_lists_the_false_ones_in_names_order():
 # ---------------------------------------------------------------------- request
 def test_request_calls_the_asker_for_the_name():
     called: list[str] = []
-    permissions.request("screen_recording", {"screen_recording": lambda: called.append("screen")})
+    permissions.request("screen_recording", {"screen_recording": lambda: called.append("screen")}, platform="darwin")
     assert called == ["screen"]
 
 
@@ -121,19 +121,19 @@ def test_request_never_raises():
     def boom():
         raise RuntimeError("no prompt for you")
 
-    permissions.request("accessibility", {"accessibility": boom})    # a failing asker is silent
-    permissions.request("input_monitoring", {})                      # no asker at all
-    permissions.request("made_up", {"accessibility": boom})          # a name this module does not know
+    permissions.request("accessibility", {"accessibility": boom}, platform="darwin")
+    permissions.request("input_monitoring", {}, platform="darwin")
+    permissions.request("made_up", {"accessibility": boom}, platform="darwin")
 
 
 # ------------------------------------------------------------------ settings URL
 def test_each_permission_points_at_its_system_settings_pane():
     prefix = "x-apple.systempreferences:com.apple.preference.security?"
-    assert permissions.settings_url("accessibility") == prefix + "Privacy_Accessibility"
-    assert permissions.settings_url("input_monitoring") == prefix + "Privacy_ListenEvent"
-    assert permissions.settings_url("microphone") == prefix + "Privacy_Microphone"
-    assert permissions.settings_url("screen_recording") == prefix + "Privacy_ScreenCapture"
-    assert permissions.settings_url("made_up") == ""
+    assert permissions.settings_url("accessibility", platform="darwin") == prefix + "Privacy_Accessibility"
+    assert permissions.settings_url("input_monitoring", platform="darwin") == prefix + "Privacy_ListenEvent"
+    assert permissions.settings_url("microphone", platform="darwin") == prefix + "Privacy_Microphone"
+    assert permissions.settings_url("screen_recording", platform="darwin") == prefix + "Privacy_ScreenCapture"
+    assert permissions.settings_url("made_up", platform="darwin") == ""
 
 
 # -------------------------------------------------------------------- no AppKit

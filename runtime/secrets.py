@@ -16,6 +16,12 @@ import os
 import subprocess
 import sys
 
+
+def _is_windows(platform: str | None = None) -> bool:
+    """Whether the platform is Windows, the real one when omitted."""
+    return (sys.platform if platform is None else platform) == "win32"
+
+
 SERVICE = "airflow"
 LEGACY_SERVICE = "che"
 SECURITY = "/usr/bin/security"
@@ -30,8 +36,15 @@ def allowed_names() -> tuple[str, ...]:
     return registry.key_names()
 
 
-def get(name: str, run=subprocess.run, environ=None) -> str | None:
+def get(name: str, run=subprocess.run, environ=None, platform: str | None = None) -> str | None:
     """The key called `name`, or None when it is nowhere."""
+    if _is_windows(platform):
+        try:
+            from . import host
+            return host.current().secrets.get(name, run=run, environ=environ)
+        except Exception:  # noqa: BLE001 - a missing or unreadable key is None
+            return None
+
     env = os.environ if environ is None else environ
     if env.get(name):
         return env[name]
@@ -49,8 +62,15 @@ def _find(service: str, name: str, run) -> str | None:
     return value if r.returncode == 0 and value else None
 
 
-def stored(name: str, run=subprocess.run) -> bool:
+def stored(name: str, run=subprocess.run, platform: str | None = None) -> bool:
     """Check item metadata only, without requesting passwords or considering shell variables."""
+    if _is_windows(platform):
+        try:
+            from . import host
+            return bool(host.current().secrets.get(name, run=run, environ={}))
+        except Exception:  # noqa: BLE001 - an unreadable secret store has no key
+            return False
+
     for service in (SERVICE, LEGACY_SERVICE):
         try:
             result = run([SECURITY, "find-generic-password", "-s", service, "-a", name],
@@ -65,11 +85,19 @@ def stored(name: str, run=subprocess.run) -> bool:
     return False
 
 
-def store(name: str, value: str, run=subprocess.run) -> bool:
+def store(name: str, value: str, run=subprocess.run, platform: str | None = None) -> bool:
     """Keep the key in the login keychain under Airflow's service, replacing an older one there.
 
     A failure gives False and nothing else: the error's text holds the command, and the command holds the key.
+    On Windows the current host keeps the key in the Credential Manager.
     """
+    if _is_windows(platform):
+        try:
+            from . import host
+            return bool(host.current().secrets.store(name, value, run=run))
+        except Exception:  # noqa: BLE001 - a failed credential write is False
+            return False
+
     try:
         r = run([SECURITY, "add-generic-password", "-U", "-s", SERVICE, "-a", name, "-w", value], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
@@ -91,7 +119,8 @@ def main(argv=None) -> int:
     if not value or not store(args[0], value):
         print("the key was not stored", file=sys.stderr)
         return 1
-    print(f"{args[0]} stored in the keychain (service {SERVICE!r})")
+    where = "Windows Credential Manager" if _is_windows() else "keychain"
+    print(f"{args[0]} stored in the {where} (service {SERVICE!r})")
     return 0
 
 
