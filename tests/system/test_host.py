@@ -29,7 +29,8 @@ ENGINE_MODULES = (
     "runtime.actions", "runtime.fast", "runtime.live", "runtime.session", "runtime.safety",
     "runtime.memory", "runtime.ready", "runtime.lang", "runtime.pack", "runtime.planner",
     "runtime.activation", "runtime.host.base", "runtime.host.speech", "runtime.vision",
-    "transcription.base", "transcription.second", "action.prompt", "runtime.listening",
+    "runtime.host.windows.host", "transcription.base", "transcription.second", "action.prompt",
+    "runtime.listening",
 )
 
 # What a macOS-only import looks like. torch and mlx are here too: a model backend must be
@@ -172,9 +173,20 @@ def test_current_returns_the_mac_host_on_darwin(monkeypatch):
         host.set_host(None)
 
 
+def test_current_returns_the_windows_host_on_win32(monkeypatch):
+    from runtime import host
+    from runtime.host.windows.host import WindowsHost
+    monkeypatch.setattr(sys, "platform", "win32")
+    host.set_host(None)
+    try:
+        assert isinstance(host.current(), WindowsHost)
+    finally:
+        host.set_host(None)
+
+
 def test_current_refuses_a_platform_without_a_host(monkeypatch):
     from runtime import host
-    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "platform", "linux")
     host.set_host(None)
     try:
         with pytest.raises(NotImplementedError) as raised:
@@ -182,7 +194,7 @@ def test_current_refuses_a_platform_without_a_host(monkeypatch):
     finally:
         host.set_host(None)
     message = str(raised.value)
-    assert "win32" in message
+    assert "linux" in message
     assert "PORTING.md" in message
 
 

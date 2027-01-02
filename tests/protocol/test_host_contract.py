@@ -48,11 +48,7 @@ def test_host_protocol_declares_each_adapter_as_a_typed_property() -> None:
         assert get_type_hints(member.fget)["return"] is getattr(base, protocol_name)
 
 
-def test_mac_host_implements_every_protocol_method_and_signature() -> None:
-    from runtime.host.mac import MacHost
-
-    host_instance = MacHost()
-
+def _assert_host_implements_every_protocol(host_instance: object) -> None:
     for attribute, protocol_name in EXPECTED_PROTOCOLS.items():
         protocol = getattr(base, protocol_name)
         adapter = getattr(host_instance, attribute)
@@ -64,6 +60,18 @@ def test_mac_host_implements_every_protocol_method_and_signature() -> None:
             assert _signature_parameters(adapter_method) == _signature_parameters(protocol_method), (
                 f"{attribute}.{method_name} does not match {protocol_name}"
             )
+
+
+def test_mac_host_implements_every_protocol_method_and_signature() -> None:
+    from runtime.host.mac import MacHost
+
+    _assert_host_implements_every_protocol(MacHost())
+
+
+def test_windows_host_implements_every_protocol_method_and_signature() -> None:
+    from runtime.host.windows.host import WindowsHost
+
+    _assert_host_implements_every_protocol(WindowsHost())
 
 
 def test_host_package_keeps_protocol_aliases_and_exports_host() -> None:
@@ -86,14 +94,20 @@ def test_host_dependency_injection_and_factory_use_the_typed_host() -> None:
     assert get_type_hints(host)["_HOST"] == schema.Host | None
 
 
-@pytest.mark.parametrize("platform", ["win32", "linux"])
-def test_factory_refuses_a_platform_without_a_host(platform: str) -> None:
+def test_factory_returns_the_windows_host_on_win32() -> None:
+    from runtime import host
+    from runtime.host.windows.host import WindowsHost
+
+    assert isinstance(host._make("win32"), WindowsHost)
+
+
+def test_factory_refuses_a_platform_without_a_host() -> None:
     from runtime import host
 
     with pytest.raises(NotImplementedError) as raised:
-        host._make(platform)
+        host._make("linux")
 
     message = str(raised.value)
     assert "Airflow" in message
-    assert platform in message
+    assert "linux" in message
     assert "PORTING.md" in message

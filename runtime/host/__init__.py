@@ -5,8 +5,9 @@
     host.input.click(120, 340)
 
 `current()` returns the host for `sys.platform` and keeps it; `set_host` replaces it (tests).
-Only macOS is implemented (`runtime/host/mac.py`); any other platform raises with a pointer to
-`documentation/PORTING.md`, where the Windows (UI Automation) and Linux (AT-SPI) hosts are described.
+macOS (`runtime/host/mac.py`) and Windows (`runtime/host/windows/host.py`) are implemented; any
+other platform raises with a pointer to `documentation/PORTING.md`, where the Linux (AT-SPI) host
+is described.
 
 The protocols live in `runtime/host/base.py` and are re-exported here for convenience.
 """
@@ -43,6 +44,9 @@ def _make(platform: str) -> Host:
     if platform == "darwin":
         from .mac import MacHost
         return MacHost()
+    if platform == "win32":
+        from .windows.host import WindowsHost
+        return WindowsHost()
     raise NotImplementedError(
-        f"Airflow has no host for {platform!r} yet: only macOS (darwin) is implemented. "
-        "Write one for Windows (UI Automation) or Linux (AT-SPI); see documentation/PORTING.md.")
+        f"Airflow has no host for {platform!r} yet: only macOS (darwin) and Windows (win32) are implemented. "
+        "Write one for Linux (AT-SPI); see documentation/PORTING.md.")
