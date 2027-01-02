@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 
 from runtime import preferences, speak
 from runtime.speak import Announcer, Speech, SpeechChoice
@@ -11,7 +12,7 @@ class FakeSpeaker:
         self.said: list[tuple[str, str]] = []
         self.stop_calls = 0
 
-    def say(self, text: str, language: str) -> None:
+    def say(self, text: str, language: str, is_cancelled: Callable[[], bool] | None = None) -> None:
         self.said.append((text, language))
 
     def stop(self) -> None:

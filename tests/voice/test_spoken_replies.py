@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from runtime import preferences
@@ -26,7 +28,7 @@ class FakeSpeaker:
         self.said: list[tuple[str, str]] = []
         self.stops = 0
 
-    def say(self, text: str, language: str) -> None:
+    def say(self, text: str, language: str, is_cancelled: Callable[[], bool] | None = None) -> None:
         self.said.append((text, language))
 
     def stop(self) -> None:

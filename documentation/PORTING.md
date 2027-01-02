@@ -94,6 +94,14 @@ Windows host. See [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)
   registry and offers `ms-settings:` URIs; `Secrets` reads environment variables and the
   Windows Credential Manager. Their tests use fakes and never touch the real clipboard,
   registry, Credential Manager or settings. The Windows host is not enabled yet.
+- The Windows `Voice` capability lives in `runtime/host/windows/voice.py` over the native module
+  in `clients/windows/native/src/voice.rs`: the native side lists the installed voice language
+  tags and synthesizes a reply to WAV through `Windows.Media.SpeechSynthesis` with a clamped
+  speaking rate, parsing the RIFF header down to 16-bit mono PCM and its sample rate; the Python
+  adapter synthesizes through the bridge, plays short replies to completion and queues realtime
+  PCM without blocking through `sounddevice` behind an injectable player, never raising when the
+  bridge or a voice is missing. Its tests use a fake transport and a fake player. The Windows host
+  is not enabled yet.
 - `runtime/background/schema.py` defines the `Events` seam for process-targeted input:
   `press`, `type_text`, `click` and `wheel`, each for one pid and never the session stream. The
   macOS bridge is `runtime/background/keys.py: PidBridge`; the strategies that decide what to send
