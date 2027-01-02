@@ -137,3 +137,51 @@ def test_the_settings_revision_is_none_before_the_file_exists(tmp_path, monkeypa
     monkeypatch.setenv("AIRFLOW_SETTINGS", str(tmp_path / "missing.json"))
 
     assert announcing.settings_revision() is None
+
+
+class BlockingSpeaker(FakeSpeaker):
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def say(self, text: str, language: str) -> None:
+        self.entered.set()
+        self.release.wait(2)
+
+
+def test_hush_interrupts_a_speaker_blocked_inside_say() -> None:
+    speaker = BlockingSpeaker()
+    announcer = Announcer(speaker, Speech(), SpeechChoice(is_enabled=lambda: True))
+    thread = threading.Thread(target=announcer.answer, args=("Listo", "es-AR"))
+    thread.start()
+    assert speaker.entered.wait(2)
+
+    husher = threading.Thread(target=announcer.hush)
+    husher.start()
+    husher.join(0.5)
+
+    assert not husher.is_alive()
+    assert speaker.stops == 1
+    speaker.release.set()
+    thread.join(2)
+
+
+def test_the_settings_watch_interrupts_a_blocked_reply_when_speaking_turns_off() -> None:
+    speaker = BlockingSpeaker()
+    state = {"revision": 1}
+    settings_choice = SpeechChoice(is_enabled=lambda: True, settings_revision=lambda: state["revision"])
+    announcer = Announcer(speaker, Speech(), settings_choice)
+    thread = threading.Thread(target=announcer.answer, args=("Listo", "es-AR"))
+    thread.start()
+    assert speaker.entered.wait(2)
+    state["revision"] = 2
+
+    watcher = threading.Thread(target=announcer.hush_if_disabled)
+    watcher.start()
+    watcher.join(0.5)
+
+    assert not watcher.is_alive()
+    assert speaker.stops == 1
+    speaker.release.set()
+    thread.join(2)

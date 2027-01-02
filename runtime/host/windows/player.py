@@ -89,9 +89,9 @@ class SoundDevicePlayer:
         self._generation = 0
         self._worker: Thread | None = None
 
-    def play_blocking(self, pcm: bytes, rate: int) -> None:
+    def play_blocking(self, pcm: bytes, rate: int, is_cancelled: Callable[[], bool] | None = None) -> None:
         """Play 16-bit mono PCM through sounddevice and wait until it ends."""
-        self._enqueue(pcm, rate, blocking=True).wait()
+        self._enqueue(pcm, rate, blocking=True, is_cancelled=is_cancelled).wait()
 
     def play(self, pcm: bytes, rate: int) -> None:
         """Queue 16-bit mono PCM through sounddevice without blocking."""
@@ -113,8 +113,13 @@ class SoundDevicePlayer:
             self._abort_stream_locked()
             self._condition.notify_all()
 
-    def _enqueue(self, pcm: bytes, rate: int, blocking: bool) -> Event:
+    def _enqueue(self, pcm: bytes, rate: int, blocking: bool, is_cancelled: Callable[[], bool] | None = None) -> Event:
         with self._condition:
+            if is_cancelled is not None and is_cancelled():
+                cancelled = Event()
+                cancelled.set()
+                return cancelled
+
             queued = _QueuedPcm(
                 pcm=pcm,
                 rate=rate,
@@ -150,16 +155,14 @@ class SoundDevicePlayer:
                     self._drain_stream(queued)
             finally:
                 with self._condition:
-                    self._retire_stream_locked()
+                    retired = self._detach_retired_stream_locked()
                     queued.finished.set()
                     self._current = None
 
-    def _write_chunk(self, queued: _QueuedPcm) -> bool:
-        with self._condition:
-            if queued.generation != self._generation:
-                return False
+                self._close_stream(retired)
 
-            stream = self._stream_for_rate_locked(queued.rate)
+    def _write_chunk(self, queued: _QueuedPcm) -> bool:
+        stream = self._open_or_reuse_stream(queued)
 
         if stream is None:
             return False
@@ -197,35 +200,76 @@ class SoundDevicePlayer:
             self._discard_stream(stream)
             return
 
-    def _stream_for_rate_locked(self, rate: int) -> AudioStream | None:
-        if self._stream is not None and (
-            self._stream_generation != self._generation or self._stream_rate != rate
-        ):
-            self._close_stream_locked()
+    def _open_or_reuse_stream(self, queued: _QueuedPcm) -> AudioStream | None:
+        reusable, retired = self._detach_reusable_stream(queued)
+        self._close_stream(retired)
 
-        if self._stream is not None:
-            return self._stream
+        if reusable is not None:
+            return reusable
+
+        if not self._is_generation_current(queued.generation):
+            return None
 
         try:
-            self._stream = self._open_stream(rate)
+            opened = self._open_stream(queued.rate)
         except Exception:  # noqa: BLE001  a missing audio device must not crash playback
             return None
 
-        self._stream_rate = rate
-        self._stream_generation = self._generation
+        published = self._publish_stream(queued.generation, queued.rate, opened)
 
-        return self._stream
+        if published is None:
+            self._close_stream(opened)
+
+        return published
+
+    def _detach_reusable_stream(self, queued: _QueuedPcm) -> tuple[AudioStream | None, AudioStream | None]:
+        with self._condition:
+            if queued.generation != self._generation or self._stream is None:
+                return None, None
+
+            if self._stream_generation == self._generation and self._stream_rate == queued.rate:
+                return self._stream, None
+
+            retired = self._stream
+            self._stream = None
+            self._stream_rate = 0
+
+            return None, retired
+
+    def _is_generation_current(self, generation: int) -> bool:
+        with self._condition:
+            return generation == self._generation
+
+    def _publish_stream(self, generation: int, rate: int, stream: AudioStream) -> AudioStream | None:
+        with self._condition:
+            if generation != self._generation:
+                return None
+
+            self._stream = stream
+            self._stream_rate = rate
+            self._stream_generation = generation
+
+            return stream
 
     def _discard_stream(self, stream: AudioStream) -> None:
         with self._condition:
             if self._stream is not stream:
                 return
 
-            self._close_stream_locked()
+            self._stream = None
+            self._stream_rate = 0
 
-    def _retire_stream_locked(self) -> None:
-        if self._stream is not None and self._stream_generation != self._generation:
-            self._close_stream_locked()
+        self._close_stream(stream)
+
+    def _detach_retired_stream_locked(self) -> AudioStream | None:
+        if self._stream is None or self._stream_generation == self._generation:
+            return None
+
+        retired = self._stream
+        self._stream = None
+        self._stream_rate = 0
+
+        return retired
 
     def _abort_stream_locked(self) -> None:
         if self._stream is None:
@@ -236,11 +280,7 @@ class SoundDevicePlayer:
         except Exception:  # noqa: BLE001  a stopped or missing audio device must not raise
             return
 
-    def _close_stream_locked(self) -> None:
-        stream = self._stream
-        self._stream = None
-        self._stream_rate = 0
-
+    def _close_stream(self, stream: AudioStream | None) -> None:
         if stream is None:
             return
 

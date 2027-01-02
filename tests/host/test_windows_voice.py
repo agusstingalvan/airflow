@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import base64
+import threading
+from collections.abc import Callable
 
 from runtime.realtime.schema import AudioOut, Speaker
 from runtime.host.windows.voice import SoundDevicePlayer, WindowsVoice
 
 PCM = b"\x01\x00\x02\x00"
 RATE = 22050
+WAIT = 2.0
 
 
 class FakeTransport:
@@ -31,7 +34,15 @@ class FakePlayer:
         self.stop_calls = 0
         self.raises = raises
 
-    def play_blocking(self, pcm: bytes, rate: int) -> None:
+    def play_blocking(
+        self,
+        pcm: bytes,
+        rate: int,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> None:
+        if is_cancelled is not None and is_cancelled():
+            return
+
         if self.raises is not None:
             raise self.raises
 
@@ -193,3 +204,81 @@ def test_creating_the_default_player_is_lazy_and_touches_no_audio_device() -> No
 
     assert voice.voices() == ["es-AR"]
     assert isinstance(SoundDevicePlayer(), SoundDevicePlayer)
+
+
+def test_stop_during_synthesis_discards_the_late_pcm_and_plays_nothing() -> None:
+    synthesis_started = threading.Event()
+    release_synthesis = threading.Event()
+
+    def synthesize(_payload: dict[str, object]) -> object:
+        synthesis_started.set()
+        assert release_synthesis.wait(WAIT)
+        return _synthesized()
+
+    transport = FakeTransport({"voice.synthesize": synthesize})
+    player = FakePlayer()
+    voice = WindowsVoice(bridge=transport, player=player)
+    speaker = voice.speaker()
+    finished = threading.Event()
+
+    def speak() -> None:
+        speaker.say("hola", "es-AR")
+        finished.set()
+
+    thread = threading.Thread(target=speak)
+    thread.start()
+    assert synthesis_started.wait(WAIT)
+
+    speaker.stop()
+    release_synthesis.set()
+
+    assert finished.wait(WAIT)
+    thread.join(WAIT)
+    assert player.blocking_calls == []
+    assert player.queued_calls == []
+
+
+class BlockingPlayer(FakePlayer):
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def play_blocking(
+        self,
+        pcm: bytes,
+        rate: int,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> None:
+        if is_cancelled is not None and is_cancelled():
+            return
+
+        self.blocking_calls.append((pcm, rate))
+        self.started.set()
+        self.release.wait(WAIT)
+
+    def stop(self) -> None:
+        self.stop_calls += 1
+        self.release.set()
+
+
+def test_stop_interrupts_a_blocking_reply_at_once() -> None:
+    transport = FakeTransport({"voice.synthesize": _synthesized()})
+    player = BlockingPlayer()
+    speaker = WindowsVoice(bridge=transport, player=player).speaker()
+    finished = threading.Event()
+
+    def speak() -> None:
+        speaker.say("hola", "es-AR")
+        finished.set()
+
+    thread = threading.Thread(target=speak)
+    thread.start()
+    assert player.started.wait(WAIT)
+    assert not finished.wait(0.05)
+
+    speaker.stop()
+
+    assert finished.wait(WAIT)
+    thread.join(WAIT)
+    assert player.stop_calls == 1

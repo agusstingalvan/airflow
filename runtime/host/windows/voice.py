@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from threading import Lock
 from typing import Protocol
 
 from runtime.realtime.schema import AudioOut, Speaker
@@ -13,7 +14,12 @@ DEFAULT_PLAYBACK_RATE = 24000
 
 
 class Player(Protocol):
-    def play_blocking(self, pcm: bytes, rate: int) -> None:
+    def play_blocking(
+        self,
+        pcm: bytes,
+        rate: int,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> None:
         """Play 16-bit mono PCM and wait until it finishes."""
 
     def play(self, pcm: bytes, rate: int) -> None:
@@ -32,6 +38,8 @@ class WindowsSpeaker:
         if not isinstance(text, str) or not text.strip():
             return
 
+        generation = self._voice.speech_generation()
+
         try:
             synthesized = self._voice.synthesize(text, language)
 
@@ -39,12 +47,18 @@ class WindowsSpeaker:
                 return
 
             pcm, rate = synthesized
-            self._voice.player().play_blocking(pcm, rate)
+            self._voice.player().play_blocking(
+                pcm,
+                rate,
+                is_cancelled=lambda: not self._voice.is_speech_current(generation),
+            )
         except Exception:  # noqa: BLE001  spoken output must never raise
             return
 
     def stop(self) -> None:
         """Stop speaking at once."""
+        self._voice.cancel_speech()
+
         try:
             self._voice.player().stop()
         except Exception:  # noqa: BLE001  spoken output must never raise
@@ -72,6 +86,8 @@ class WindowsAudioOut:
 
     def stop(self) -> None:
         """Drop queued audio and go silent at once."""
+        self._voice.cancel_speech()
+
         try:
             self._voice.player().stop()
         except Exception:  # noqa: BLE001  audio playback must never raise
@@ -82,6 +98,8 @@ class WindowsVoice:
     def __init__(self, bridge: Transport | None = None, player: Player | None = None) -> None:
         self._bridge = bridge
         self._player = player
+        self._speech_guard = Lock()
+        self._speech_generation = 0
 
     def speaker(self) -> Speaker:
         """Return a synthesizer for short spoken replies."""
@@ -115,6 +133,21 @@ class WindowsVoice:
             return None
 
         return _synthesis(answer)
+
+    def speech_generation(self) -> int:
+        """Return the current speech generation that identifies one reply."""
+        with self._speech_guard:
+            return self._speech_generation
+
+    def is_speech_current(self, generation: int) -> bool:
+        """Whether no stop was requested since the given speech generation."""
+        with self._speech_guard:
+            return generation == self._speech_generation
+
+    def cancel_speech(self) -> None:
+        """Invalidate any synthesis still pending and the reply now playing."""
+        with self._speech_guard:
+            self._speech_generation += 1
 
     def player(self) -> Player:
         """Return the injected player or create the sounddevice player once."""

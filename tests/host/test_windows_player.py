@@ -66,12 +66,20 @@ class FakeStreamOpener:
         self,
         gate: threading.Event | None = None,
         drain_gate: threading.Event | None = None,
+        open_gate: threading.Event | None = None,
     ) -> None:
         self.gate = gate
         self.drain_gate = drain_gate
+        self.open_gate = open_gate
+        self.open_started = threading.Event()
         self.streams: list[FakeAudioStream] = []
 
     def __call__(self, rate: int) -> FakeAudioStream:
+        self.open_started.set()
+
+        if self.open_gate is not None:
+            self.open_gate.wait(WAIT)
+
         stream = FakeAudioStream(rate, self.gate, self.drain_gate)
         self.streams.append(stream)
         return stream
@@ -164,3 +172,41 @@ def test_play_blocking_waits_for_playback_without_interrupting_queued_audio() ->
     assert len(opener.streams) == 1
     assert not opener.streams[0].is_aborted
     assert not opener.streams[0].is_closed
+
+
+def test_a_slow_opener_does_not_block_later_playback_and_plays_it_once_open() -> None:
+    open_gate = threading.Event()
+    opener = FakeStreamOpener(open_gate=open_gate)
+    player = SoundDevicePlayer(open_stream=opener)
+    player.play(PCM, RATE)
+    assert opener.open_started.wait(WAIT)
+
+    started_at = time.monotonic()
+    player.play(NEXT, RATE)
+    assert time.monotonic() - started_at < 0.5
+
+    open_gate.set()
+    _wait_until(lambda: bool(opener.streams) and opener.streams[0].written == [PCM, NEXT])
+    assert len(opener.streams) == 1
+
+
+def test_stop_while_the_device_is_opening_returns_at_once_and_discards_the_stale_stream() -> None:
+    open_gate = threading.Event()
+    opener = FakeStreamOpener(open_gate=open_gate)
+    player = SoundDevicePlayer(open_stream=opener)
+    player.play(PCM, RATE)
+    assert opener.open_started.wait(WAIT)
+
+    started_at = time.monotonic()
+    player.stop()
+    assert time.monotonic() - started_at < 0.5
+
+    started_at = time.monotonic()
+    player.play(NEXT, RATE)
+    assert time.monotonic() - started_at < 0.5
+
+    open_gate.set()
+    _wait_until(lambda: bool(opener.streams) and opener.streams[0].is_closed)
+    assert opener.streams[0].written == []
+    _wait_until(lambda: len(opener.streams) == 2 and opener.streams[1].written == [NEXT])
+    assert len(opener.streams) == 2

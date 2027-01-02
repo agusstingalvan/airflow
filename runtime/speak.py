@@ -97,6 +97,7 @@ class Announcer:
         self._guard = threading.Lock()
         self._is_capturing = False
         self._is_audible = False
+        self._reply_generation = 0
         self._revision_at_answer: object | None = None
 
     def set_capturing(self, is_capturing: bool) -> None:
@@ -125,10 +126,16 @@ class Announcer:
             if not spoken:
                 return False
 
-            self._speaker.say(spoken, language)
+            self._reply_generation += 1
+            generation = self._reply_generation
             self._is_audible = True
             self._revision_at_answer = self._revision()
-            return True
+
+        if not self._is_reply_current(generation):
+            return False
+
+        self._speaker.say(spoken, language)
+        return True
 
     def hush(self) -> None:
         """Stop speaking at once, dropping whatever was queued."""
@@ -146,6 +153,10 @@ class Announcer:
             if self._is_audible and self._is_outdated():
                 self._hush_locked()
 
+    def _is_reply_current(self, generation: int) -> bool:
+        with self._guard:
+            return generation == self._reply_generation
+
     def _is_outdated(self) -> bool:
         if not self.is_speaking_wanted():
             return True
@@ -158,6 +169,7 @@ class Announcer:
         return revision() if revision is not None else None
 
     def _hush_locked(self) -> None:
+        self._reply_generation += 1
         self._is_audible = False
         self._speaker.stop()
 
