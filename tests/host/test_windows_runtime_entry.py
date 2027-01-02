@@ -39,6 +39,10 @@ class FakeBrain:
     is_rules_only = False
 
 
+class FakeRemoteBrain(FakeBrain):
+    cloud = True
+
+
 class FakeLive:
     def __init__(self, executor: object, trigger: object | None, report: object) -> None:
         self.executor = executor
@@ -60,6 +64,8 @@ class FakeLive:
 
 
 class RecordingCommandLine(cli.CommandLine):
+    brain_type: type[FakeBrain] = FakeBrain
+
     def __init__(self, argv: list[str], *, platform: str = "win32") -> None:
         super().__init__(argv, platform=platform)
         self.preferences_loaded = 0
@@ -82,7 +88,7 @@ class RecordingCommandLine(cli.CommandLine):
 
     def _make_brain(self) -> object:
         self.brain_calls += 1
-        return FakeBrain()
+        return self.brain_type()
 
     def _make_trigger(self) -> object | None:
         return None
@@ -125,6 +131,10 @@ class RealExecutorCommandLine(RecordingCommandLine):
         executor = cli.CommandLine._make_executor(self, reader, confirmer, guards)
         self.executors.append(executor)
         return executor
+
+
+class RemoteBrainCommandLine(RecordingCommandLine):
+    brain_type = FakeRemoteBrain
 
 
 def test_windows_command_line_chooses_the_windows_reader() -> None:
@@ -179,8 +189,11 @@ def test_windows_dry_run_with_local_endpoint_builds_the_executor_with_the_reader
 
 
 @pytest.mark.parametrize("brain", ["local", "openrouter"])
-def test_windows_text_command_with_a_named_planner_reaches_the_executor(brain: str) -> None:
-    command = RecordingCommandLine(["--text", "open notes", "--lang", "en", "--brain", brain])
+@pytest.mark.parametrize("extra", [[], ["--dry-run"]])
+def test_windows_text_command_with_a_named_planner_reaches_the_executor(
+    brain: str, extra: list[str]
+) -> None:
+    command = RecordingCommandLine(["--text", "open notes", "--lang", "en", "--brain", brain, *extra])
 
     code = command.run()
 
@@ -188,8 +201,25 @@ def test_windows_text_command_with_a_named_planner_reaches_the_executor(brain: s
     assert command.reader_calls == 1 and command.brain_calls == 1
     assert len(command.executors) == 1
     assert command.executors[0].reader is command.readers[0]
+    assert command.executors[0].dry_run is ("--dry-run" in extra)
     assert command.lives[0].started
     assert command.lives[0].finished == ("open notes", "en")
+
+
+def test_windows_dry_run_with_a_remote_planner_refuses_before_building_the_executor(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    command = RemoteBrainCommandLine(
+        ["--text", "open notes", "--lang", "en", "--dry-run", "--brain", "openrouter"]
+    )
+
+    code = command.run()
+
+    error = capsys.readouterr().err
+    assert code == 2
+    assert "dry run" in error and "local" in error
+    assert command.reader_calls == 1 and command.brain_calls == 1
+    assert command.executors == [] and command.lives == []
 
 
 @pytest.mark.parametrize("argv", [[], ["--audio", "command.wav", "--lang", "en"]])

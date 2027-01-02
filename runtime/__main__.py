@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .entry import _DRY_RUN_BRAIN_ERROR as _DRY_RUN_BRAIN_ERROR, _display_text, _dry_run_brain_error
+from .entry import dry_run_planner_error, is_windows
 
 if TYPE_CHECKING:
     from .live import LiveCommand, LiveReport
@@ -62,7 +63,8 @@ class CommandLine:
             return self._doctor()
 
         self._load_preferences()
-        if self.arguments.dry_run:
+        checks_built_planner = bool(self.arguments.text) and is_windows(self.platform)
+        if self.arguments.dry_run and not checks_built_planner:
             refusal = _dry_run_brain_error(self.arguments.brain)
             if refusal is not None:
                 print(refusal, file=sys.stderr)
@@ -164,6 +166,11 @@ class CommandLine:
         except BrainError as error:
             print(f"brain: {_display_text(error)}", file=sys.stderr)
             return 2
+        if arguments.dry_run and is_windows(self.platform):
+            refusal = dry_run_planner_error(brain)
+            if refusal is not None:
+                print(refusal, file=sys.stderr)
+                return 2
         try:
             guards = self._text_guards()
         except PermissionError as error:

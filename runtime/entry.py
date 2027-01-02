@@ -41,6 +41,11 @@ def _dry_run_brain_error(requested: str | None) -> str | None:
     return None if is_trusted_local_endpoint(endpoint) else _DRY_RUN_BRAIN_ERROR
 
 
+def dry_run_planner_error(brain: object) -> str | None:
+    """The refusal when a built planner would contact a remote model during a dry run, else None."""
+    return _DRY_RUN_BRAIN_ERROR if bool(getattr(brain, "cloud", True)) else None
+
+
 def local_brain_error(platform: str | None, requested: str | None) -> str | None:
     """The refusal when Windows has no local selector for the chosen brain, else None."""
     if not is_windows(platform):
