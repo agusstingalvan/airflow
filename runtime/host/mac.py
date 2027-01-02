@@ -244,6 +244,10 @@ class _MacSecrets:
         from ..secrets import get
         return get(name, run, environ)
 
+    def exists(self, name: str) -> bool:
+        from ..secrets import stored
+        return stored(name, platform="darwin")
+
     def store(self, name: str, value: str, run: Any = subprocess.run) -> bool:
         from ..secrets import store
         return store(name, value, run)

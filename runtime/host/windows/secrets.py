@@ -94,6 +94,13 @@ class WindowsCredentialApi:
             library.CredReadW.restype = ctypes.c_int
             library.CredWriteW.argtypes = [ctypes.POINTER(credential), ctypes.c_uint32]
             library.CredWriteW.restype = ctypes.c_int
+            library.CredEnumerateW.argtypes = [
+                ctypes.c_wchar_p,
+                ctypes.c_uint32,
+                ctypes.POINTER(ctypes.c_uint32),
+                ctypes.POINTER(ctypes.POINTER(ctypes.POINTER(credential))),
+            ]
+            library.CredEnumerateW.restype = ctypes.c_int
             library.CredFree.argtypes = [ctypes.c_void_p]
             library.CredFree.restype = None
             self._advapi32 = library
@@ -123,6 +130,25 @@ class WindowsCredentialApi:
             return None
 
         return _decode_secret(blob)
+
+    def exists(self, target: str) -> bool:
+        """Whether a credential is stored under `target`, reading only its metadata."""
+        try:
+            import ctypes
+
+            library, credential_type = self._libraries()
+            count = ctypes.c_uint32(0)
+            credentials = ctypes.POINTER(ctypes.POINTER(credential_type))()
+            if not library.CredEnumerateW(target, 0, ctypes.byref(count), ctypes.byref(credentials)):
+                return False
+
+            try:
+                entries = credentials[: count.value]
+                return any(entry.contents.TargetName == target for entry in entries)
+            finally:
+                library.CredFree(ctypes.cast(credentials, ctypes.c_void_p))
+        except Exception:  # noqa: BLE001  a credential metadata failure is False
+            return False
 
     def write(self, target: str, secret: str) -> bool:
         """Store `secret` under `target`; True only when Windows accepted the credential."""
@@ -159,6 +185,13 @@ class WindowsSecrets:
             return self._resolve_api().read(target_name(name)) or None
         except Exception:  # noqa: BLE001  a missing or unreadable key is None
             return None
+
+    def exists(self, name: str) -> bool:
+        """Whether the key is stored in the Windows Credential Manager, without reading its value."""
+        try:
+            return self._resolve_api().exists(target_name(name)) is True
+        except Exception:  # noqa: BLE001  a missing or unreadable key is absent
+            return False
 
     def store(self, name: str, value: str, run: Any = subprocess.run) -> bool:
         """Store the key in the Windows Credential Manager; True only when it was written."""

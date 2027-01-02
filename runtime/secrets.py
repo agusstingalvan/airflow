@@ -67,7 +67,7 @@ def stored(name: str, run=subprocess.run, platform: str | None = None) -> bool:
     if _is_windows(platform):
         try:
             from . import host
-            return bool(host.current().secrets.get(name, run=run, environ={}))
+            return bool(host.current().secrets.exists(name))
         except Exception:  # noqa: BLE001 - an unreadable secret store has no key
             return False
 

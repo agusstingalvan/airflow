@@ -18,11 +18,14 @@ class FakeCredentialApi:
         value: str | None = None,
         accepts: bool = True,
         raises: Exception | None = None,
+        exists: bool | None = None,
     ) -> None:
         self.value = value
         self.accepts = accepts
         self.raises = raises
+        self.exists_answer = (value is not None) if exists is None else exists
         self.read_calls: list[str] = []
+        self.exists_calls: list[str] = []
         self.written: list[tuple[str, str]] = []
 
     def read(self, target: str) -> str | None:
@@ -30,6 +33,12 @@ class FakeCredentialApi:
         if self.raises is not None:
             raise self.raises
         return self.value
+
+    def exists(self, target: str) -> bool:
+        self.exists_calls.append(target)
+        if self.raises is not None:
+            raise self.raises
+        return self.exists_answer
 
     def write(self, target: str, secret: str) -> bool:
         self.written.append((target, secret))
@@ -96,6 +105,26 @@ def test_get_ignores_the_run_argument_and_never_calls_it() -> None:
     assert WindowsSecrets(api).get("NAME", run=fail, environ={}) == "stored"
     assert calls == []
     assert api.read_calls == ["airflow:NAME"]
+
+
+def test_exists_asks_the_credential_manager_without_reading_the_value() -> None:
+    present = FakeCredentialApi(value="stored")
+    missing = FakeCredentialApi(value=None, exists=False)
+
+    assert WindowsSecrets(present).exists("OPENROUTER_API_KEY") is True
+    assert WindowsSecrets(missing).exists("OPENROUTER_API_KEY") is False
+    assert present.exists_calls == ["airflow:OPENROUTER_API_KEY"]
+    assert missing.exists_calls == ["airflow:OPENROUTER_API_KEY"]
+    assert present.read_calls == []
+    assert missing.read_calls == []
+
+
+def test_exists_returns_false_when_the_credential_metadata_fails() -> None:
+    api = FakeCredentialApi(raises=RuntimeError("boom"))
+
+    assert WindowsSecrets(api).exists("OPENROUTER_API_KEY") is False
+    assert api.exists_calls == ["airflow:OPENROUTER_API_KEY"]
+    assert api.read_calls == []
 
 
 def test_store_writes_the_prefixed_target_and_returns_the_api_answer() -> None:

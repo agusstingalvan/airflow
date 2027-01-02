@@ -54,6 +54,12 @@ class FakeSecrets:
             raise RuntimeError("boom")
         return self.answers.get(name)
 
+    def exists(self, name: str) -> bool:
+        self.calls.append(("exists", name))
+        if self.raises:
+            raise RuntimeError("boom")
+        return name in self.answers
+
     def store(self, name: str, value: str, run: object = None) -> bool:
         self.calls.append(("store", name, value))
         if self.raises:
@@ -152,10 +158,30 @@ def test_secrets_delegate_to_the_windows_host_on_win32() -> None:
     assert secrets.store("MISSING", "value", platform="win32") is True
     assert fake.calls == [
         ("get", "OPENROUTER_API_KEY", None),
-        ("get", "OPENROUTER_API_KEY", {}),
+        ("exists", "OPENROUTER_API_KEY"),
         ("get", "MISSING", None),
         ("store", "MISSING", "value"),
     ]
+
+
+def test_stored_on_windows_asks_only_for_existence_and_never_reads_the_secret() -> None:
+    calls: list[str] = []
+
+    class MetadataOnlySecrets:
+        def exists(self, name: str) -> bool:
+            calls.append(name)
+            return True
+
+        def get(self, name: str, run: object = None, environ: object = None) -> str | None:
+            raise AssertionError("stored must not call get")
+
+        def store(self, name: str, value: str, run: object = None) -> bool:
+            raise AssertionError("stored must not call store")
+
+    host.set_host(SimpleNamespace(secrets=MetadataOnlySecrets()))
+
+    assert secrets.stored("OPENROUTER_API_KEY", platform="win32") is True
+    assert calls == ["OPENROUTER_API_KEY"]
 
 
 def test_secrets_fail_closed_when_the_windows_host_fails() -> None:
