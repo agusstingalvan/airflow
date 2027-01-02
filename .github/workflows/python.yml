@@ -187,6 +187,7 @@ jobs:
           tests/host/test_windows_events.py
           tests/host/test_windows_geometry.py
           tests/host/test_windows_guards.py
+          tests/host/test_windows_guards_cutover.py
           tests/host/test_windows_hooks.py
           tests/host/test_windows_host.py
           tests/host/test_windows_input.py
@@ -197,6 +198,8 @@ jobs:
           tests/host/test_windows_pixels.py
           tests/host/test_windows_player.py
           tests/host/test_windows_reader.py
+          tests/host/test_windows_reader_capture.py
+          tests/host/test_windows_safety_cutover.py
           tests/host/test_windows_screen.py
           tests/host/test_windows_secrets.py
           tests/host/test_windows_voice.py

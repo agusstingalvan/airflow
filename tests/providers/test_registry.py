@@ -169,9 +169,9 @@ def test_every_key_name_can_be_stored_and_read_through_airflows_entry() -> None:
         return CompletedProcess(argv, 0 if value else 44, (value or "") + "\n", "")
 
     for name in registry.key_names():
-        assert secrets.store(name, "fake-key", run=run) is True
-        assert secrets.stored(name, run=run) is True
-        assert secrets.get(name, run=run, environ={}) == "fake-key"
+        assert secrets.store(name, "fake-key", run=run, platform="darwin") is True
+        assert secrets.stored(name, run=run, platform="darwin") is True
+        assert secrets.get(name, run=run, environ={}, platform="darwin") == "fake-key"
 
 
 def test_the_key_command_refuses_a_name_no_vendor_reads(capsys: pytest.CaptureFixture[str]) -> None:

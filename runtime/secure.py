@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ctypes
 import subprocess
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -19,11 +20,24 @@ CARBON = "/System/Library/Frameworks/Carbon.framework/Carbon"
 PERIOD_KEY = "NSAutomaticPeriodSubstitutionEnabled"
 
 
-def secure_input_active(lib=None) -> bool:
+def _is_windows(platform: str | None = None) -> bool:
+    """Whether the platform is Windows, the real one when omitted."""
+    return (sys.platform if platform is None else platform) == "win32"
+
+
+def secure_input_active(lib=None, platform: str | None = None) -> bool:
     """True when macOS has secure event input on (usually a password field).
 
     True also when the state cannot be read, so an unreadable probe never allows typing.
+    On Windows the current host answers from its guard probe.
     """
+    if _is_windows(platform):
+        try:
+            from . import host
+            return bool(host.current().guards.secure_input_active())
+        except Exception:  # noqa: BLE001 - an unreadable probe fails closed
+            return True
+
     try:
         if lib is None:
             lib = ctypes.cdll.LoadLibrary(CARBON)
@@ -52,11 +66,16 @@ def _write(run, value: str) -> None:
 
 
 @contextmanager
-def period_substitution(run=subprocess.run) -> Iterator[None]:
+def period_substitution(run=subprocess.run, platform: str | None = None) -> Iterator[None]:
     """Turn double-space-to-period off for the block, restoring the user's value on exit.
 
     If the setting is off or unreadable there is nothing to change, and the block runs as is.
+    Windows has no such system setting, so the block runs as is.
     """
+    if _is_windows(platform):
+        yield
+        return
+
     original = _read(run)
     if original != "1":
         yield

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ from .binding import EVERY_CHILD, Binding
 from .controls import (ACTIONABLE as ACTIONABLE, SELECTABLE_ROLES, TEXT_ROLES, has_value, is_on,
                        kind_for, number_text, reports_enabled, reports_selected, short_kind as short_kind)
 from .host.visibility import DocumentLimits
+from .host.windows.reader import WindowsReader, make_reader as make_windows_reader
 from .items.tell import tell_apart
 from .items.unnamed import Unnamed
 from .relevance.grid import place_cells
@@ -598,11 +600,11 @@ class _MainWindowBackend:
         return self.is_browser(pid)
 
 
-def make_reader() -> MacReader:
-    """The vendored reader, with one thing made sturdier: which app is in front. The workspace's
-    answer is only kept up to date by the main thread's run loop, so asked from another thread
-    while the main one waits, it stays at whatever was in front before (found live: TextEdit
-    "did not come to the front" for eight seconds while it was in front)."""
+def make_reader(platform: str | None = None) -> MacReader | WindowsReader:
+    """The reader for this platform: the vendored macOS reader, or the lazy Windows reader."""
+    if (platform or sys.platform) == "win32":
+        return make_windows_reader(_MainWindowBackend)
+
     class Reader(MacReader):
         def front(self):
             answered = command_target.pinned_front(self)

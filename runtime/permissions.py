@@ -22,7 +22,14 @@ unknown ones and offers a grant line for the missing ones; a healthy setup shows
 """
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
+
+
+def _is_windows(platform: str | None = None) -> bool:
+    """Whether the platform is Windows, the real one when omitted."""
+    return (sys.platform if platform is None else platform) == "win32"
+
 
 # The four permissions, in the order the menu shows them.
 NAMES = ("accessibility", "input_monitoring", "microphone", "screen_recording")
@@ -179,13 +186,21 @@ ASKERS: dict[str, Callable[[], None]] = {
 
 # ------------------------------------------------------------------------------ the interface
 
-def status(checks: dict | None = None) -> dict[str, bool | None]:
+def status(checks: dict | None = None, platform: str | None = None) -> dict[str, bool | None]:
     """The state of every permission: True granted, False missing, None cannot be known.
 
     Every name of `NAMES` is present. A check that raises, or one that is not in the table, gives
     None for its name; a check that answers None keeps it. `checks` defaults to the real checks,
-    which is how the tests run every branch without touching the Mac.
+    which is how the tests run every branch without touching the Mac. On Windows the current
+    host reports the state.
     """
+    if _is_windows(platform):
+        try:
+            from . import host
+            return host.current().permissions.status(checks)
+        except Exception:  # noqa: BLE001 - a host that cannot answer leaves every permission unknown
+            return {name: None for name in NAMES}
+
     table = checks if checks is not None else CHECKS
     state: dict[str, bool | None] = {}
     for name in NAMES:
@@ -202,12 +217,21 @@ def status(checks: dict | None = None) -> dict[str, bool | None]:
     return state
 
 
-def request(name: str, askers: dict | None = None) -> None:
+def request(name: str, askers: dict | None = None, platform: str | None = None) -> None:
     """Ask macOS for `name`, showing its own prompt. Never raises.
 
     A name with no asker, and an asker that fails, are both silent: the menu also opens the
-    settings pane, so a prompt that will not appear is not the end of the road.
+    settings pane, so a prompt that will not appear is not the end of the road. On Windows the
+    current host shows its settings page.
     """
+    if _is_windows(platform):
+        try:
+            from . import host
+            host.current().permissions.request(name, askers)
+        except Exception:  # noqa: BLE001 - asking must never break the menu
+            return
+        return
+
     table = askers if askers is not None else ASKERS
     ask = table.get(name)
     if ask is None:
@@ -218,8 +242,15 @@ def request(name: str, askers: dict | None = None) -> None:
         return
 
 
-def settings_url(name: str) -> str:
+def settings_url(name: str, platform: str | None = None) -> str:
     """The System Settings pane for `name`, or "" for a name this module does not know."""
+    if _is_windows(platform):
+        try:
+            from . import host
+            return host.current().permissions.settings_url(name)
+        except Exception:  # noqa: BLE001 - a missing host names no pane
+            return ""
+
     return _SETTINGS_PANES.get(name, "")
 
 

@@ -273,5 +273,8 @@ class Secrets(Protocol):
     def get(self, name: str, run: Any = subprocess.run, environ: Any = None) -> str | None:
         """The key called `name`, or None."""
 
+    def exists(self, name: str) -> bool:
+        """Whether the key is stored, reading only metadata and never its value."""
+
     def store(self, name: str, value: str, run: Any = subprocess.run) -> bool:
         """Keep the key, replacing an older one; False when it could not be stored."""

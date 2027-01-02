@@ -23,12 +23,12 @@ class FakeLib:
 
 
 def test_secure_input_active_reads_the_library():
-    assert secure.secure_input_active(FakeLib(True)) is True
-    assert secure.secure_input_active(FakeLib(False)) is False
+    assert secure.secure_input_active(FakeLib(True), platform="darwin") is True
+    assert secure.secure_input_active(FakeLib(False), platform="darwin") is False
 
 
 def test_secure_input_active_fails_closed_when_it_cannot_be_asked():
-    assert secure.secure_input_active(FakeLib(boom=True)) is True
+    assert secure.secure_input_active(FakeLib(boom=True), platform="darwin") is True
 
 
 class FakeUnreadableLib:
@@ -37,7 +37,7 @@ class FakeUnreadableLib:
 
 
 def test_secure_input_active_fails_closed_when_the_probe_raises_oserror():
-    assert secure.secure_input_active(FakeUnreadableLib()) is True
+    assert secure.secure_input_active(FakeUnreadableLib(), platform="darwin") is True
 
 
 class FakeDefaults:
@@ -58,7 +58,7 @@ class FakeDefaults:
 
 def test_period_substitution_restores_the_users_value_on_exit():
     run = FakeDefaults("1")
-    with secure.period_substitution(run):
+    with secure.period_substitution(run, platform="darwin"):
         assert run.value == "0"
     assert run.value == "1"
     assert run.calls[0][1] == "read"
@@ -69,21 +69,21 @@ def test_period_substitution_restores_the_users_value_on_exit():
 def test_period_substitution_restores_after_an_exception():
     run = FakeDefaults("1")
     with pytest.raises(ValueError):
-        with secure.period_substitution(run):
+        with secure.period_substitution(run, platform="darwin"):
             raise ValueError("boom")
     assert run.value == "1"
 
 
 def test_period_substitution_leaves_it_alone_when_off():
     run = FakeDefaults("0")
-    with secure.period_substitution(run):
+    with secure.period_substitution(run, platform="darwin"):
         assert run.value == "0"
     assert all(call[1] == "read" for call in run.calls)
 
 
 def test_period_substitution_does_nothing_when_unreadable():
     run = FakeDefaults("1", readable=False)
-    with secure.period_substitution(run):
+    with secure.period_substitution(run, platform="darwin"):
         pass
     assert run.value == "1"
     assert all(call[1] == "read" for call in run.calls)
