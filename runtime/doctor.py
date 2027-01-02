@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -12,6 +13,14 @@ if TYPE_CHECKING:
 
 LABEL_WIDTH = 25
 RUN_COMMAND = ".venv/bin/python -m runtime"
+WINDOWS_PLATFORM = "win32"
+WINDOWS_RUN_COMMAND = "python -m runtime"
+WINDOWS_NO_LOCAL_MODELS = "not available on Windows (MLX runs only on Apple Silicon)"
+WINDOWS_NEXT_STEP = (
+    f"run a typed command with {WINDOWS_RUN_COMMAND} --text \"...\" --brain openrouter (cloud planner) "
+    "or --brain local (endpoint on this machine), or use the real-time conversation; "
+    "the local selector and speech model need MLX on Apple Silicon"
+)
 DEFAULT_KEY = "OPENROUTER_API_KEY"
 SELECTOR_MISSING = "not installed: rules run everyday commands (documentation/SETUP.md: model packs)"
 NO_ACCOUNT = "none chosen"
@@ -44,6 +53,7 @@ class Findings:
     speech: Speech
     account: Account
     release: str | None = None  # of macOS, which names its panes; this Mac's own when None
+    platform: str = "darwin"
 
     def refused(self) -> list[str]:
         """The panes of System Settings where a permission that is needed was not given."""
@@ -60,12 +70,15 @@ def report(findings: Findings, code: str) -> list[str]:
         findings: What was found on this Mac.
         code: Language the person is told things in.
     """
-    selector = "installed" if findings.has_selector else SELECTOR_MISSING
+    uses_local_models = findings.platform != WINDOWS_PLATFORM
+    installed_selector = "installed" if findings.has_selector else SELECTOR_MISSING
+    selector = installed_selector if uses_local_models else WINDOWS_NO_LOCAL_MODELS
+    speech = findings.speech.value if uses_local_models else WINDOWS_NO_LOCAL_MODELS
     lines = [_row("input monitoring", _state(findings.permissions.get("input_monitoring"))),
              _row("local selector", selector),
-             _row("speech model", findings.speech.value),
+             _row("speech model", speech),
              _row("account", findings.account.describe())]
-    if not findings.has_selector:
+    if uses_local_models and not findings.has_selector:
         lines.append(unaided.start_words(code, findings.account.is_ready))
 
     return [*lines, "", f"next step: {next_step(findings)}"]
@@ -75,7 +88,11 @@ def next_step(findings: Findings) -> str:
     """The one thing to do now, the first that stands in the way."""
     refused = findings.refused()
     if refused:
+        if findings.platform == WINDOWS_PLATFORM:
+            return f"allow this app in Windows Settings > Privacy & security > {refused[0]}, then repeat this check"
         return f"allow this terminal in {PRIVACY_PANE} > {refused[0]}, open it again and repeat this check"
+    if findings.platform == WINDOWS_PLATFORM:
+        return WINDOWS_NEXT_STEP
     if findings.speech is Speech.MISSING:
         return "unset HF_HUB_OFFLINE for the first start, or put the speech pack in models/stt"
     if not findings.has_selector and not findings.account.is_ready:
@@ -89,7 +106,7 @@ def next_step(findings: Findings) -> str:
     return f"start it with {RUN_COMMAND}, hold right Option (or the key you chose) and speak"
 
 
-def examine() -> Findings:
+def examine(platform: str | None = None) -> Findings:
     """Look at this Mac. Nothing is loaded, downloaded or asked of a provider."""
     import action
     import transcription
@@ -98,8 +115,9 @@ def examine() -> Findings:
 
     is_installed, is_download = transcription.is_installed(), transcription.is_download_needed()
     speech = Speech.INSTALLED if is_installed else Speech.DOWNLOADED_ON_START if is_download else Speech.MISSING
+    platform_name = sys.platform if platform is None else platform
 
-    return Findings(permissions.status(), action.trained(), speech, _account())
+    return Findings(permissions.status(), action.trained(), speech, _account(), platform=platform_name)
 
 
 def _account() -> Account:
@@ -131,12 +149,13 @@ def _state(is_granted: bool | None) -> str:
     return {True: "ok", False: f"MISSING ({PRIVACY_PANE} > Input Monitoring)", None: "not known"}[is_granted]
 
 
-def run(reader: ScreenReader, code: str) -> int:
+def run(reader: ScreenReader, code: str, platform: str | None = None) -> int:
     """Print what Airflow needs on this Mac, what is here and the next step.
 
     Args:
         reader: The host's screen reader, asked only for its permission and the app in front.
         code: Language code or "auto", for what is told to the person.
+        platform: The platform to describe; this one when omitted.
 
     Returns:
         The exit code: 0 when every permission is given and there is a microphone.
@@ -159,7 +178,7 @@ def run(reader: ScreenReader, code: str) -> int:
     microphone = _microphone()
     print(_row("microphone", microphone or "MISSING"))
 
-    findings = examine()
+    findings = examine(platform)
     print("\n".join(report(findings, lang.told_in(code))))
 
     return 0 if is_trusted and microphone and not findings.refused() else 1

@@ -283,13 +283,13 @@ def started(broken: bool = False):
         seen["argv"], seen["cwd"] = argv, cwd
         return proc
 
-    overlay = Overlay(process_factory=factory)
+    overlay = Overlay(process_factory=factory, platform="darwin")
     assert overlay.start() is True
     return overlay, proc, seen
 
 
 def started_with(proc):
-    overlay = Overlay(process_factory=lambda argv, cwd: proc)
+    overlay = Overlay(process_factory=lambda argv, cwd: proc, platform="darwin")
     assert overlay.start() is True
     return overlay, proc
 
@@ -426,7 +426,7 @@ def test_start_reports_a_helper_that_could_not_run():
         calls.append((argv, cwd))
         raise OSError("no AppKit here")
 
-    overlay = Overlay(process_factory=factory)
+    overlay = Overlay(process_factory=factory, platform="darwin")
     assert overlay.start() is False
     overlay.state("idle")
     overlay.stop()

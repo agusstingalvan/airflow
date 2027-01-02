@@ -11,6 +11,7 @@ from __future__ import annotations
 import gc
 import hashlib
 import re
+import sys
 import threading
 from collections.abc import Callable
 from importlib.util import find_spec
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from .torch_encoder import TorchEncoder
 
 MODEL = "intfloat/multilingual-e5-small"
+WINDOWS_ENCODER_ERROR = "the local selector encoder is not available on Windows: MLX runs only on Apple Silicon"
 _WORD = re.compile(r"\w{4,}")
 DIM = 384                       # multilingual-e5-small's embedding size
 CACHE_MAX = 20000               # labels kept in memory
@@ -138,11 +140,14 @@ def _candidates(snapshot: Snapshot) -> list[Element]:
 
 
 class Prefilter:
-    def __init__(self, model: str | None = None, device: str | None = None):
+    platform: str | None = None
+
+    def __init__(self, model: str | None = None, device: str | None = None, platform: str | None = None):
         from runtime import models
         tuned = models.path("prefilter")           # training/train_prefilter.py; a light build fetched it
         model = model or environment.variable("PREFILTER") or tuned or MODEL
         self.model = model
+        self.platform = platform
         from runtime import mem
         self.device = device if device is not None else mem.prefilter_device()
         self._lock = threading.Lock()
@@ -154,6 +159,9 @@ class Prefilter:
 
     def _build(self) -> MlxEncoder | TorchEncoder:
         """The encoder for this machine: MLX when it is installed, torch only as the fallback."""
+        current = sys.platform if self.platform is None else self.platform
+        if current == "win32":
+            raise RuntimeError(WINDOWS_ENCODER_ERROR)
         if has_mlx():
             from .mlx_encoder import MlxEncoder
             return MlxEncoder(self.model)

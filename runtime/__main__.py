@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from .entry import _DRY_RUN_BRAIN_ERROR as _DRY_RUN_BRAIN_ERROR, _display_text, _dry_run_brain_error
+from .entry import dry_run_planner_error, is_windows
 
 if TYPE_CHECKING:
     from .live import LiveCommand, LiveReport
@@ -14,41 +16,13 @@ if TYPE_CHECKING:
     from .stop import GuardSet
     from .takeover import TakeoverWatcher
 
-_URL_IN_TEXT = re.compile(r"https?://[^\s)\]}>\"']+")
-_LOCAL_BRAINS = ("", "auto", "mlx")
 _HIDDEN_TRANSCRIPT = "(transcript hidden)"
-_DRY_RUN_BRAIN_ERROR = "dry run cannot use a remote brain; use the automatic local selector, mlx, or local on this Mac"
 
 
 @dataclass(frozen=True)
 class TextGuards:
     stop: StopFlag
     takeover: TakeoverWatcher | None
-
-
-def _dry_run_brain_error(requested: str | None) -> str | None:
-    from . import environment
-    chosen = requested or environment.variable("BRAIN") or ""
-    if chosen in _LOCAL_BRAINS:
-        return None
-    if chosen != "local":
-        return _DRY_RUN_BRAIN_ERROR
-
-    from .local_endpoint import is_trusted_local_endpoint
-    from .planner import PROVIDERS
-    endpoint = environment.variable("BASE_URL") or PROVIDERS["local"]["base_url"]
-    return None if is_trusted_local_endpoint(endpoint) else _DRY_RUN_BRAIN_ERROR
-
-
-def _display_text(value: object, *, is_misfire: bool = False) -> str:
-    from .session import keep_words, redact_line
-    text = str(value or "")
-    if keep_words():
-        return text
-    if is_misfire and text.startswith("@brain"):
-        return "@brain"
-
-    return _URL_IN_TEXT.sub('"…"', redact_line(text))
 
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
@@ -79,8 +53,9 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 class CommandLine:
-    def __init__(self, argv: list[str] | None = None) -> None:
+    def __init__(self, argv: list[str] | None = None, platform: str | None = None) -> None:
         self.arguments = parse_arguments(argv)
+        self.platform = platform
 
     def run(self) -> int:
         """Run the selected command line mode."""
@@ -88,7 +63,8 @@ class CommandLine:
             return self._doctor()
 
         self._load_preferences()
-        if self.arguments.dry_run:
+        checks_built_planner = bool(self.arguments.text) and is_windows(self.platform)
+        if self.arguments.dry_run and not checks_built_planner:
             refusal = _dry_run_brain_error(self.arguments.brain)
             if refusal is not None:
                 print(refusal, file=sys.stderr)
@@ -105,7 +81,7 @@ class CommandLine:
 
     def _make_reader(self) -> object:
         from . import axtree
-        return axtree.make_reader()
+        return axtree.make_reader(self.platform)
 
     def _make_brain(self) -> object:
         import action as selector
@@ -168,6 +144,12 @@ class CommandLine:
         return TextGuards(guards.stop, guards.takeover)
 
     def _run_text(self) -> int:
+        from .entry import local_brain_error
+        refusal = local_brain_error(self.platform, self.arguments.brain)
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+            return 2
+
         from .planner import BrainError
 
         arguments = self.arguments
@@ -184,6 +166,11 @@ class CommandLine:
         except BrainError as error:
             print(f"brain: {_display_text(error)}", file=sys.stderr)
             return 2
+        if arguments.dry_run and is_windows(self.platform):
+            refusal = dry_run_planner_error(brain)
+            if refusal is not None:
+                print(refusal, file=sys.stderr)
+                return 2
         try:
             guards = self._text_guards()
         except PermissionError as error:
@@ -217,6 +204,12 @@ class CommandLine:
                        overlay=not arguments.no_overlay, trigger=not arguments.no_trigger)
 
     def _run_service(self) -> int:
+        from .entry import service_error
+        refusal = service_error(self.platform)
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+            return 2
+
         arguments = self.arguments
         from .audio import FileSource, MicrophoneUnavailable
         from .errors import BrainError
@@ -288,7 +281,7 @@ class CommandLine:
 
     def _doctor(self) -> int:
         from . import doctor
-        return doctor.run(self._make_reader(), self.arguments.lang)
+        return doctor.run(self._make_reader(), self.arguments.lang, self.platform)
 
 
 def main(argv: list[str] | None = None) -> int:

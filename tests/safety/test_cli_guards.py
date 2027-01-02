@@ -64,7 +64,7 @@ def healthy_guards(stop: StopFlag | None = None) -> GuardSet:
 class FakeCommandLine(cli.CommandLine):
     def __init__(self, argv: list[str], guards: GuardSet | None = None,
                  install: Callable[[], GuardSet | None] | None = None) -> None:
-        super().__init__(argv)
+        super().__init__(argv, platform="darwin")
         self.guard_set = guards if guards is not None else healthy_guards()
         self.install = install
         self.install_calls = 0
@@ -278,7 +278,7 @@ class WarnedService:
 
 class ServiceCommandLine(cli.CommandLine):
     def __init__(self, service: WarnedService) -> None:
-        super().__init__([])
+        super().__init__([], platform="darwin")
         self.service = service
 
     def _make_service(self, on_event: Callable[[str, dict[str, object]], None]) -> WarnedService:

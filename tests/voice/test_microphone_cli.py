@@ -33,7 +33,7 @@ class FakeService:
 
 class ServiceCommandLine(cli.CommandLine):
     def __init__(self, argv: list[str], service: FakeService) -> None:
-        super().__init__(argv)
+        super().__init__(argv, platform="darwin")
         self.service = service
 
     def _load_preferences(self) -> None:
