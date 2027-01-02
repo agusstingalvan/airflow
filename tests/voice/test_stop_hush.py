@@ -223,3 +223,78 @@ def test_hush_before_say_captures_the_generation_discards_the_reply() -> None:
 
     assert speaker.stops == 1
     assert speaker.played == []
+
+
+class StopProbingSpeaker(FakeSpeaker):
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = threading.Event()
+        self.probe_done = threading.Event()
+
+    def stop(self) -> None:
+        self.entered.set()
+        assert self.probe_done.wait(2)
+        super().stop()
+
+
+def test_hush_does_not_hold_the_announcer_guard_while_stopping_the_speaker() -> None:
+    speaker = StopProbingSpeaker()
+    announcer = Announcer(speaker, Speech(), SpeechChoice(is_enabled=lambda: True))
+    husher = threading.Thread(target=announcer.hush)
+    husher.start()
+    assert speaker.entered.wait(2)
+
+    probe = threading.Thread(target=announcer.set_capturing, args=(True,))
+    probe.start()
+    probe.join(0.5)
+    probe_finished = not probe.is_alive()
+    speaker.probe_done.set()
+    husher.join(2)
+
+    assert probe_finished
+    assert speaker.stops == 1
+
+
+class BlockingStopSpeaker(FakeSpeaker):
+    def __init__(self) -> None:
+        super().__init__()
+        self.stop_entered = threading.Event()
+        self.stop_release = threading.Event()
+        self.played: list[str] = []
+        self.generation = 0
+
+    def say(self, text: str, language: str, is_cancelled: Callable[[], bool] | None = None) -> None:
+        generation = self.generation
+        if is_cancelled is not None and is_cancelled():
+            return
+        if generation == self.generation:
+            self.played.append(text)
+
+    def stop(self) -> None:
+        self.stop_entered.set()
+        assert self.stop_release.wait(2)
+        super().stop()
+        self.generation += 1
+
+
+def test_a_watcher_stop_in_progress_does_not_stop_a_newer_reply() -> None:
+    speaker = BlockingStopSpeaker()
+    state = {"revision": 1}
+    choice = SpeechChoice(is_enabled=lambda: True, settings_revision=lambda: state["revision"])
+    announcer = Announcer(speaker, Speech(), choice)
+    announcer.answer("vieja", "es-AR")
+    state["revision"] = 2
+    watcher = threading.Thread(target=announcer.hush_if_disabled)
+    watcher.start()
+    assert speaker.stop_entered.wait(2)
+
+    replier = threading.Thread(target=announcer.answer, args=("nueva", "es-AR"))
+    replier.start()
+    replier.join(0.2)
+    assert replier.is_alive()
+    speaker.stop_release.set()
+    replier.join(2)
+    watcher.join(2)
+
+    assert speaker.played == ["vieja", "nueva"]
+    assert speaker.stops == 1

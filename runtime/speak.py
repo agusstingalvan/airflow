@@ -94,10 +94,11 @@ class Announcer:
         self._speaker = speaker
         self._settings = settings
         self._choice = choice
-        self._guard = threading.Lock()
+        self._guard = threading.Condition()
         self._is_capturing = False
         self._is_audible = False
         self._reply_generation = 0
+        self._stops_in_flight = 0
         self._revision_at_answer: object | None = None
 
     def set_capturing(self, is_capturing: bool) -> None:
@@ -117,19 +118,12 @@ class Announcer:
         microphone captures a command unless the settings allow it, and only text worth saying
         after markup is stripped and cut to `max_characters`.
         """
-        with self._guard:
-            if not self.is_speaking_wanted():
-                self._hush_locked()
-                return False
+        prepared = self._prepare_answer(text)
+        if prepared is None:
+            return False
 
-            spoken = self._prepare(text)
-            if not spoken:
-                return False
-
-            self._reply_generation += 1
-            generation = self._reply_generation
-            self._is_audible = True
-            self._revision_at_answer = self._revision()
+        spoken, generation = prepared
+        self._wait_for_stops()
 
         if not self._is_reply_current(generation):
             return False
@@ -140,18 +134,65 @@ class Announcer:
     def hush(self) -> None:
         """Stop speaking at once, dropping whatever was queued."""
         with self._guard:
-            self._hush_locked()
+            self._begin_stop_locked()
+
+        self._stop_speaker()
 
     def hush_if_disabled(self) -> None:
         """Stop a reply in progress when speaking is off, or the saved settings were written after it started.
 
-        The choice and the stop are one critical section, so a watcher that read a stale choice
-        can never stop a newer reply, and a mute that starts and ends between two watcher ticks
-        is still seen because the settings revision changed.
+        The choice and the invalidation are one critical section, so a watcher that read a stale
+        choice can never stop a newer reply, and a mute that starts and ends between two watcher
+        ticks is still seen because the settings revision changed.
         """
         with self._guard:
-            if self._is_audible and self._is_outdated():
-                self._hush_locked()
+            if not (self._is_audible and self._is_outdated()):
+                return
+
+            self._begin_stop_locked()
+
+        self._stop_speaker()
+
+    def _prepare_answer(self, text: str) -> tuple[str, int] | None:
+        with self._guard:
+            if not self.is_speaking_wanted():
+                self._begin_stop_locked()
+                should_stop = True
+                spoken, generation = "", 0
+            else:
+                should_stop = False
+                spoken = self._prepare(text)
+                if not spoken:
+                    return None
+                self._reply_generation += 1
+                generation = self._reply_generation
+                self._is_audible = True
+                self._revision_at_answer = self._revision()
+
+        if should_stop:
+            self._stop_speaker()
+            return None
+
+        return spoken, generation
+
+    def _begin_stop_locked(self) -> None:
+        self._reply_generation += 1
+        self._is_audible = False
+        self._stops_in_flight += 1
+
+    def _stop_speaker(self) -> None:
+        try:
+            self._speaker.stop()
+        finally:
+            with self._guard:
+                self._stops_in_flight -= 1
+                if self._stops_in_flight == 0:
+                    self._guard.notify_all()
+
+    def _wait_for_stops(self) -> None:
+        with self._guard:
+            while self._stops_in_flight:
+                self._guard.wait()
 
     def _is_reply_current(self, generation: int) -> bool:
         with self._guard:
@@ -167,11 +208,6 @@ class Announcer:
     def _revision(self) -> object | None:
         revision = self._choice.settings_revision
         return revision() if revision is not None else None
-
-    def _hush_locked(self) -> None:
-        self._reply_generation += 1
-        self._is_audible = False
-        self._speaker.stop()
 
     def _prepare(self, text: str) -> str:
         if self._is_capturing and not self._settings.speaks_while_capturing:

@@ -52,6 +52,7 @@ const PORTABLE_TESTS = [
   "tests/voice/test_listener_state.py",
   "tests/voice/test_listening_interrupt.py",
   "tests/providers/test_local_endpoint.py",
+  "tests/host/test_mac_speaker.py",
   "tests/voice/test_microphone_cli.py",
   "tests/voice/test_missing_hold.py",
   "tests/transcription/test_names_grounding.py",

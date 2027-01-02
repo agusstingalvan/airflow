@@ -114,27 +114,30 @@ class SoundDevicePlayer:
             self._condition.notify_all()
 
     def _enqueue(self, pcm: bytes, rate: int, blocking: bool, is_cancelled: Callable[[], bool] | None = None) -> Event:
-        with self._condition:
+        while True:
+            with self._condition:
+                generation = self._generation
+
             if is_cancelled is not None and is_cancelled():
                 cancelled = Event()
                 cancelled.set()
                 return cancelled
 
-            queued = _QueuedPcm(
-                pcm=pcm,
-                rate=rate,
-                generation=self._generation,
-                blocking=blocking,
-            )
-            self._pending.append(queued)
+            queued = _QueuedPcm(pcm=pcm, rate=rate, generation=generation, blocking=blocking)
 
-            if self._worker is None:
-                self._worker = Thread(target=self._run, daemon=True)
-                self._worker.start()
+            with self._condition:
+                if queued.generation != self._generation:
+                    continue
 
-            self._condition.notify_all()
+                self._pending.append(queued)
 
-        return queued.finished
+                if self._worker is None:
+                    self._worker = Thread(target=self._run, daemon=True)
+                    self._worker.start()
+
+                self._condition.notify_all()
+
+                return queued.finished
 
     def _run(self) -> None:
         while True:

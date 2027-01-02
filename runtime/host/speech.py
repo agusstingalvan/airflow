@@ -3,7 +3,7 @@ from __future__ import annotations
 import threading
 from collections import deque
 from collections.abc import Callable, Iterable
-from typing import Any, Protocol
+from typing import Protocol
 
 import numpy as np
 
@@ -106,12 +106,66 @@ class MacAudioOut:
         stream.close()
 
 
+class MacSynthesizer(Protocol):
+    def speak(self, text: str, language: str, rate: float) -> None: ...
+
+    def stop(self) -> None: ...
+
+
+class _AVFoundationSynthesizer:
+    def __init__(self) -> None:
+        from AVFoundation import AVSpeechSynthesizer
+        self._synthesizer = AVSpeechSynthesizer.alloc().init()
+
+    def speak(self, text: str, language: str, rate: float) -> None:
+        from AVFoundation import AVSpeechSynthesisVoice, AVSpeechUtterance
+        utterance = AVSpeechUtterance.speechUtteranceWithString_(text)
+        voice = AVSpeechSynthesisVoice.voiceWithLanguage_(language) if language else None
+        if voice is not None:
+            utterance.setVoice_(voice)
+        utterance.setRate_(rate)
+        self._synthesizer.speakUtterance_(utterance)
+
+    def stop(self) -> None:
+        from AVFoundation import AVSpeechBoundaryImmediate
+        self._synthesizer.stopSpeakingAtBoundary_(AVSpeechBoundaryImmediate)
+
+
+class _AppKitSynthesizer:
+    def __init__(self) -> None:
+        from AppKit import NSSpeechSynthesizer
+        self._synthesizer = NSSpeechSynthesizer.alloc().init()
+
+    def speak(self, text: str, language: str, rate: float) -> None:
+        voice = _appkit_voice_for(language)
+        if voice is not None:
+            self._synthesizer.setVoice_(voice)
+        self._synthesizer.setRate_(DEFAULT_WORDS_PER_MINUTE * rate / DEFAULT_RATE)
+        self._synthesizer.startSpeakingString_(text)
+
+    def stop(self) -> None:
+        self._synthesizer.stopSpeaking()
+
+
+def _open_mac_synthesizer() -> MacSynthesizer:
+    try:
+        return _AVFoundationSynthesizer()
+    except ImportError:
+        return _AppKitSynthesizer()
+
+
 class MacSpeaker:
-    def __init__(self, rate: float = DEFAULT_RATE) -> None:
-        """`rate` is the synthesizer's speed on AVFoundation's 0 to 1 scale."""
+    def __init__(
+        self,
+        rate: float = DEFAULT_RATE,
+        open_synthesizer: Callable[[], MacSynthesizer] | None = None,
+    ) -> None:
+        """`rate` is the synthesizer's speed on AVFoundation's 0 to 1 scale; tests inject `open_synthesizer`."""
         self._rate = rate
-        self._synthesizer: Any = None
-        self._uses_avfoundation = False
+        self._open_synthesizer = open_synthesizer or _open_mac_synthesizer
+        self._synthesizer: MacSynthesizer | None = None
+        self._lock = threading.Lock()
+        self._stop_generation = 0
 
     def say(
         self,
@@ -120,56 +174,26 @@ class MacSpeaker:
         is_cancelled: Callable[[], bool] | None = None,
     ) -> None:
         """Speak `text` in `language` without blocking, AVFoundation first and AppKit otherwise."""
+        with self._lock:
+            stop_generation = self._stop_generation
+
         if is_cancelled is not None and is_cancelled():
             return
 
-        self._ensure_synthesizer()
-        if self._uses_avfoundation:
-            self._speak_with_avfoundation(text, language)
-            return
+        with self._lock:
+            if stop_generation != self._stop_generation:
+                return
 
-        self._speak_with_appkit(text, language)
+            synthesizer = self._synthesizer or self._open_synthesizer()
+            self._synthesizer = synthesizer
+            synthesizer.speak(text, language, self._rate)
 
     def stop(self) -> None:
-        """Stop speaking at once."""
-        if self._synthesizer is None:
-            return
-        if self._uses_avfoundation:
-            from AVFoundation import AVSpeechBoundaryImmediate
-            self._synthesizer.stopSpeakingAtBoundary_(AVSpeechBoundaryImmediate)
-            return
-
-        self._synthesizer.stopSpeaking()
-
-    def _ensure_synthesizer(self) -> Any:
-        if self._synthesizer is not None:
-            return self._synthesizer
-
-        try:
-            from AVFoundation import AVSpeechSynthesizer
-            self._synthesizer = AVSpeechSynthesizer.alloc().init()
-            self._uses_avfoundation = True
-        except ImportError:
-            from AppKit import NSSpeechSynthesizer
-            self._synthesizer = NSSpeechSynthesizer.alloc().init()
-            self._uses_avfoundation = False
-        return self._synthesizer
-
-    def _speak_with_avfoundation(self, text: str, language: str) -> None:
-        from AVFoundation import AVSpeechSynthesisVoice, AVSpeechUtterance
-        utterance = AVSpeechUtterance.speechUtteranceWithString_(text)
-        voice = AVSpeechSynthesisVoice.voiceWithLanguage_(language) if language else None
-        if voice is not None:
-            utterance.setVoice_(voice)
-        utterance.setRate_(self._rate)
-        self._synthesizer.speakUtterance_(utterance)
-
-    def _speak_with_appkit(self, text: str, language: str) -> None:
-        voice = _appkit_voice_for(language)
-        if voice is not None:
-            self._synthesizer.setVoice_(voice)
-        self._synthesizer.setRate_(DEFAULT_WORDS_PER_MINUTE * self._rate / DEFAULT_RATE)
-        self._synthesizer.startSpeakingString_(text)
+        """Stop speaking at once and discard any reply that has not started."""
+        with self._lock:
+            self._stop_generation += 1
+            if self._synthesizer is not None:
+                self._synthesizer.stop()
 
 
 def _appkit_voice_for(language: str) -> str | None:

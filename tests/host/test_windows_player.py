@@ -190,6 +190,38 @@ def test_a_slow_opener_does_not_block_later_playback_and_plays_it_once_open() ->
     assert len(opener.streams) == 1
 
 
+def test_play_blocking_rechecks_cancellation_after_a_stop_without_holding_the_player_condition() -> None:
+    opener = FakeStreamOpener()
+    player = SoundDevicePlayer(open_stream=opener)
+    checking = threading.Event()
+    stop_finished = threading.Event()
+    answers: list[bool] = []
+
+    def is_cancelled() -> bool:
+        if not answers:
+            checking.set()
+            assert stop_finished.wait(WAIT)
+            answers.append(False)
+            return False
+
+        answers.append(True)
+        return True
+
+    def stop_player() -> None:
+        assert checking.wait(WAIT)
+        player.stop()
+        stop_finished.set()
+
+    stopper = threading.Thread(target=stop_player)
+    stopper.start()
+    player.play_blocking(PCM, RATE, is_cancelled=is_cancelled)
+    stopper.join(WAIT)
+
+    assert answers == [False, True]
+    assert opener.streams == []
+    assert not stopper.is_alive()
+
+
 def test_stop_while_the_device_is_opening_returns_at_once_and_discards_the_stale_stream() -> None:
     open_gate = threading.Event()
     opener = FakeStreamOpener(open_gate=open_gate)
