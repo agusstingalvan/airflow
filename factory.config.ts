@@ -96,6 +96,7 @@ const PORTABLE_TESTS = [
   "tests/privacy/test_spoken_secrets.py",
   "tests/routing/test_spokencontrols.py",
   "tests/safety/test_stop_revision.py",
+  "tests/voice/test_stop_hush.py",
   "tests/voice/test_stopped_audio.py",
   "tests/commands/test_stopped_state.py",
   "tests/voice/test_stopphrases.py",

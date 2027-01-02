@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
@@ -91,8 +91,13 @@ class AudioOut(Protocol):
 
 @runtime_checkable
 class Speaker(Protocol):
-    def say(self, text: str, language: str) -> None:
-        """Speak a short reply on this device without blocking."""
+    def say(
+        self,
+        text: str,
+        language: str,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> None:
+        """Speak a short reply on this device without blocking, unless the reply was cancelled."""
         ...
 
     def stop(self) -> None:

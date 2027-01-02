@@ -113,8 +113,16 @@ class MacSpeaker:
         self._synthesizer: Any = None
         self._uses_avfoundation = False
 
-    def say(self, text: str, language: str) -> None:
+    def say(
+        self,
+        text: str,
+        language: str,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> None:
         """Speak `text` in `language` without blocking, AVFoundation first and AppKit otherwise."""
+        if is_cancelled is not None and is_cancelled():
+            return
+
         self._ensure_synthesizer()
         if self._uses_avfoundation:
             self._speak_with_avfoundation(text, language)

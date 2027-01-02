@@ -33,25 +33,35 @@ class WindowsSpeaker:
     def __init__(self, voice: WindowsVoice) -> None:
         self._voice = voice
 
-    def say(self, text: str, language: str) -> None:
+    def say(
+        self,
+        text: str,
+        language: str,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> None:
         """Synthesize a short reply and play it to completion, silent on failure."""
         if not isinstance(text, str) or not text.strip():
             return
 
         generation = self._voice.speech_generation()
 
+        def should_cancel() -> bool:
+            if is_cancelled is not None and is_cancelled():
+                return True
+
+            return not self._voice.is_speech_current(generation)
+
+        if should_cancel():
+            return
+
         try:
             synthesized = self._voice.synthesize(text, language)
 
-            if synthesized is None:
+            if synthesized is None or should_cancel():
                 return
 
             pcm, rate = synthesized
-            self._voice.player().play_blocking(
-                pcm,
-                rate,
-                is_cancelled=lambda: not self._voice.is_speech_current(generation),
-            )
+            self._voice.player().play_blocking(pcm, rate, is_cancelled=should_cancel)
         except Exception:  # noqa: BLE001  spoken output must never raise
             return
 

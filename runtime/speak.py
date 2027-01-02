@@ -134,7 +134,7 @@ class Announcer:
         if not self._is_reply_current(generation):
             return False
 
-        self._speaker.say(spoken, language)
+        self._speaker.say(spoken, language, is_cancelled=lambda: not self._is_reply_current(generation))
         return True
 
     def hush(self) -> None:

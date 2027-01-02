@@ -189,6 +189,17 @@ def test_audio_out_ignores_empty_pcm_and_invalid_rates() -> None:
     assert player.queued_calls == []
 
 
+def test_say_skips_synthesis_and_playback_when_the_reply_is_already_cancelled() -> None:
+    transport = FakeTransport({"voice.synthesize": _synthesized()})
+    player = FakePlayer()
+    voice = WindowsVoice(bridge=transport, player=player)
+
+    voice.speaker().say("hola", "es-AR", is_cancelled=lambda: True)
+
+    assert transport.calls == []
+    assert player.blocking_calls == []
+
+
 def test_stop_reaches_the_player() -> None:
     player = FakePlayer()
     voice = WindowsVoice(bridge=FakeTransport(), player=player)

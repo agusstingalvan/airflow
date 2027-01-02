@@ -3,6 +3,7 @@ from __future__ import annotations
 import gc
 import threading
 import weakref
+from collections.abc import Callable
 
 import pytest
 
@@ -16,7 +17,7 @@ class FakeSpeaker:
     def __init__(self) -> None:
         self.stops = 0
 
-    def say(self, text: str, language: str) -> None:
+    def say(self, text: str, language: str, is_cancelled: Callable[[], bool] | None = None) -> None:
         pass
 
     def stop(self) -> None:
@@ -145,7 +146,7 @@ class BlockingSpeaker(FakeSpeaker):
         self.entered = threading.Event()
         self.release = threading.Event()
 
-    def say(self, text: str, language: str) -> None:
+    def say(self, text: str, language: str, is_cancelled: Callable[[], bool] | None = None) -> None:
         self.entered.set()
         self.release.wait(2)
 
@@ -185,3 +186,40 @@ def test_the_settings_watch_interrupts_a_blocked_reply_when_speaking_turns_off()
     assert speaker.stops == 1
     speaker.release.set()
     thread.join(2)
+
+
+class GenerationSpeaker(FakeSpeaker):
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.generation = 0
+        self.played: list[tuple[str, str]] = []
+
+    def say(self, text: str, language: str, is_cancelled: Callable[[], bool] | None = None) -> None:
+        self.entered.set()
+        self.release.wait(2)
+        generation = self.generation
+        if is_cancelled is not None and is_cancelled():
+            return
+        if generation == self.generation:
+            self.played.append((text, language))
+
+    def stop(self) -> None:
+        self.stops += 1
+        self.generation += 1
+
+
+def test_hush_before_say_captures_the_generation_discards_the_reply() -> None:
+    speaker = GenerationSpeaker()
+    announcer = Announcer(speaker, Speech(), SpeechChoice(is_enabled=lambda: True))
+    thread = threading.Thread(target=announcer.answer, args=("Listo", "es-AR"))
+    thread.start()
+    assert speaker.entered.wait(2)
+
+    announcer.hush()
+    speaker.release.set()
+    thread.join(2)
+
+    assert speaker.stops == 1
+    assert speaker.played == []
